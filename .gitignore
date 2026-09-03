@@ -1,0 +1,54 @@
+# ROS2 colcon build results
+build/
+install/
+log/
+Log/
+src/
+
+# Large & Sensitive Files
+./src/OrbbecSDK_ROS2/.git/objects/pack/pack-6ee957e45da8e9d177c974b020f0a6deb776d1d3.pack
+
+
+# Python generated files
+#__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+*.pyc
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+
+# VS Code and IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# Secret and environment files
+.env
+.env.*
+*.key
+*.pem
+
+# ROS bag files
+bags/
+rosbag/
+*.bag
+*.db3
+*.mcap
+
+# Video and large recording files
+*.mp4
+*.avi
+*.mov
