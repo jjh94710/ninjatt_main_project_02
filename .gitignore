@@ -3,6 +3,7 @@ build/
 install/
 log/
 Log/
+src/
 
 # Large & Sensitive Files
 ./src/OrbbecSDK_ROS2/.git/objects/pack/pack-6ee957e45da8e9d177c974b020f0a6deb776d1d3.pack
