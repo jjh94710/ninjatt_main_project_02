@@ -13,7 +13,9 @@ RViz 로 목표점을 클릭하는 것과 다른 점:
     <이름> <설명>     설명까지 함께 기록
     teach <점검ID>    현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 필요)
     list              지금까지 기록한 목록
+    !<이름>           경고를 무시하고 즉시 기록
     cov               localization 공분산 현황 + 실측 기반 권장 임계값
+    warn <값>         경고 임계값 변경
     del <이름>        삭제
     q                 종료
 
@@ -104,6 +106,20 @@ class WaypointRecorder(Node):
             return '불안정 (cov_xy=%.3f cov_yaw=%.3f)' % (self._cov_xy, self._cov_yaw)
         return 'ok'
 
+    def set_warn(self, value: float) -> None:
+        """경고 임계값을 실행 중에 바꾼다.
+
+        기본값 0.05 는 추측값이라 현장과 안 맞을 수 있다. 매번 경고가 뜨면
+        경고가 소음이 되어 오히려 위험하다 (진짜 나빠졌을 때 못 알아챈다).
+        현장 실측값에 맞춰 올려두고, 그 위로 튀는 순간만 잡는 것이 맞다.
+        """
+        self._cov_xy_warn = value
+        print('  cov_warn_xy = %.3f (std %.2f m) 로 변경' % (value, math.sqrt(value)))
+        if math.sqrt(value) > 0.15:
+            print('  참고: 이 값이면 위치추정 오차 %.2f m 까지 정상으로 본다.'
+                  % math.sqrt(value))
+            print('        판정 허용오차 0.30 m 와 비교하면 여유가 거의 없다.')
+
     def show_cov(self) -> None:
         """공분산 현황과 실측 기반 권장 임계값을 출력한다.
 
@@ -162,7 +178,7 @@ class WaypointRecorder(Node):
                         % (w['name'], w['x'], w['y'], w['yaw'], w['description']))
 
     # ------------------------------------------------------------------ 명령
-    def record(self, name: str, description: str = '') -> bool:
+    def record(self, name: str, description: str = '', force: bool = False) -> bool:
         pose = self.current_pose()
         if pose is None:
             print('  TF(%s -> %s) 를 받지 못했다. Nav2/AMCL 이 떠 있는지 확인할 것.'
@@ -170,14 +186,14 @@ class WaypointRecorder(Node):
             return False
 
         quality = self.localization_quality()
-        if quality != 'ok':
+        if quality != 'ok' and not force:
             print('  경고: localization %s' % quality)
             if self._cov_xy is None:
                 # AMCL 은 로봇이 update_min_d 만큼 움직여야 갱신하고 발행한다.
                 # 정지 상태로 켜면 /amcl_pose 가 한 번도 안 온다.
                 print('  AMCL 은 로봇이 움직여야 위치를 발행한다.')
                 print('  로봇을 30 cm 정도 앞뒤로 움직이면 cov 값이 뜬다.')
-            print('  그래도 지금 기록하려면 "%s" 를 그대로 한 번 더 입력.' % name)
+            print('  무시하고 기록: "!%s"   경고 임계값 조정: "warn <값>"' % name)
             if getattr(self, '_last_warned', '') != name:
                 self._last_warned = name
                 return False
@@ -261,7 +277,9 @@ HELP = """
   <이름> [설명]      현재 로봇 pose 를 기록 (예: FE01_STAND 1층 현관 소화기)
   teach <점검ID>     현재 자리에서 소화기 기준 좌표 티칭 (예: teach FE-01)
   list               기록 목록
+  !<이름> [설명]     경고 무시하고 즉시 기록 (예: !FE02_STAND)
   cov                localization 공분산 현황 + 권장 임계값
+  warn <값>          경고 임계값 변경 (예: warn 0.2)
   del <이름>         삭제
   h                  이 도움말
   q                  종료
@@ -330,6 +348,15 @@ def main(args=None) -> None:
                     node.teach(rest.strip())
                 else:
                     print('  사용법: teach <점검ID>   예: teach FE-01')
+            elif cmd == 'warn':
+                try:
+                    node.set_warn(float(rest.strip()))
+                except ValueError:
+                    print('  사용법: warn <cov_xy 임계값>   예: warn 0.2')
+            elif cmd.startswith('!'):
+                # 경고를 건너뛰고 즉시 기록. 현장 값이 임계값보다 높은 상태로
+                # 계속 작업할 때 두 번씩 치는 수고를 없앤다.
+                node.record(cmd[1:], rest, force=True)
             else:
                 node.record(cmd, rest)
 
