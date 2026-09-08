@@ -13,6 +13,7 @@ RViz 로 목표점을 클릭하는 것과 다른 점:
     <이름> <설명>     설명까지 함께 기록
     teach <점검ID>    현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 필요)
     list              지금까지 기록한 목록
+    cov               localization 공분산 현황 + 실측 기반 권장 임계값
     del <이름>        삭제
     q                 종료
 
@@ -65,6 +66,8 @@ class WaypointRecorder(Node):
 
         self._cov_xy = None
         self._cov_yaw = None
+        self._cov_xy_max = 0.0
+        self._cov_yaw_max = 0.0
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self._on_amcl, 10)
 
         self._waypoints: dict[str, dict] = {}
@@ -73,8 +76,13 @@ class WaypointRecorder(Node):
 
     # ------------------------------------------------------------------ 상태
     def _on_amcl(self, msg: PoseWithCovarianceStamped) -> None:
+        # covariance 는 6x6 행렬을 한 줄로 편 36개 배열이다 (x y z roll pitch yaw).
+        # 대각선만 의미가 있다: [0]=x분산, [7]=y분산, [35]=yaw분산
         self._cov_xy = max(msg.pose.covariance[0], msg.pose.covariance[7])
         self._cov_yaw = msg.pose.covariance[35]
+        # 세션 최대값을 기억한다. 임계값을 실측으로 정할 때 이게 근거가 된다.
+        self._cov_xy_max = max(self._cov_xy_max, self._cov_xy)
+        self._cov_yaw_max = max(self._cov_yaw_max, self._cov_yaw)
 
     def current_pose(self):
         """map -> base_link 최신 TF. (x, y, yaw) 또는 None."""
@@ -94,6 +102,36 @@ class WaypointRecorder(Node):
         if self._cov_xy > self._cov_xy_warn or self._cov_yaw > self._cov_yaw_warn:
             return '불안정 (cov_xy=%.3f cov_yaw=%.3f)' % (self._cov_xy, self._cov_yaw)
         return 'ok'
+
+    def show_cov(self) -> None:
+        """공분산 현황과 실측 기반 권장 임계값을 출력한다.
+
+        분산(m^2)은 감이 안 오므로 표준편차(m)로 환산해서 같이 보여준다.
+        std 0.22 m 는 "로봇이 자기 위치를 +-22 cm 안에서만 안다"는 뜻이고,
+        판정 허용오차가 0.30 m 이므로 그 대부분을 위치추정 오차가 먹는다는 뜻이다.
+        """
+        if self._cov_xy is None:
+            print('  /amcl_pose 미수신. AMCL 이 떠 있는지 확인할 것.')
+            return
+
+        print('  현재  cov_xy=%.4f (std %.3f m)   cov_yaw=%.4f (std %.1f 도)'
+              % (self._cov_xy, math.sqrt(self._cov_xy),
+                 self._cov_yaw, math.degrees(math.sqrt(self._cov_yaw))))
+        print('  최대  cov_xy=%.4f (std %.3f m)   cov_yaw=%.4f (std %.1f 도)'
+              % (self._cov_xy_max, math.sqrt(self._cov_xy_max),
+                 self._cov_yaw_max, math.degrees(math.sqrt(self._cov_yaw_max))))
+        print('        (프로그램 시작 후 관측된 최대값. 긴 복도를 왕복한 뒤 볼 것)')
+
+        # 정상 구간의 최대값보다 조금 위에 임계값을 잡아야
+        # 평소에는 통과하고 진짜 흔들릴 때만 걸린다.
+        suggest_xy = round(self._cov_xy_max * 1.5, 3)
+        suggest_yaw = round(self._cov_yaw_max * 1.5, 3)
+        print('  권장  max_cov_xy: %.3f   max_cov_yaw: %.3f  (관측 최대 x 1.5)'
+              % (suggest_xy, suggest_yaw))
+        if math.sqrt(self._cov_xy_max) > 0.15:
+            print('  경고: 위치추정 std 가 %.2f m 다. 판정 허용오차 0.30 m 의 절반을 넘는다.'
+                  % math.sqrt(self._cov_xy_max))
+            print('        점검지점을 문틀/코너 근처로 옮기거나 AMCL 파라미터를 손봐야 한다.')
 
     # ------------------------------------------------------------------ 파일
     def _load_existing(self) -> None:
@@ -216,6 +254,7 @@ HELP = """
   <이름> [설명]      현재 로봇 pose 를 기록 (예: FE01_STAND 1층 현관 소화기)
   teach <점검ID>     현재 자리에서 소화기 기준 좌표 티칭 (예: teach FE-01)
   list               기록 목록
+  cov                localization 공분산 현황 + 권장 임계값
   del <이름>         삭제
   h                  이 도움말
   q                  종료
@@ -239,8 +278,16 @@ def main(args=None) -> None:
             if pose is None:
                 prompt = '[TF 없음] > '
             else:
-                prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | loc:%s] > '
-                          % (pose[0], pose[1], math.degrees(pose[2]), quality))
+                # 공분산을 항상 보여준다. 복도를 왕복하는 동안 이 숫자가 어디까지
+                # 올라가는지가 곧 max_cov_xy 임계값의 근거가 된다.
+                if node._cov_xy is None:
+                    cov_txt = 'cov ?'
+                else:
+                    cov_txt = 'cov %.3f(%.2fm) %s' % (
+                        node._cov_xy, math.sqrt(node._cov_xy),
+                        'ok' if quality == 'ok' else '불안정')
+                prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | %s] > '
+                          % (pose[0], pose[1], math.degrees(pose[2]), cov_txt))
 
             try:
                 line = input(prompt).strip()
@@ -259,6 +306,8 @@ def main(args=None) -> None:
                 print(HELP)
             elif cmd == 'list':
                 node.show()
+            elif cmd == 'cov':
+                node.show_cov()
             elif cmd == 'del':
                 if rest:
                     node.delete(rest.strip())
