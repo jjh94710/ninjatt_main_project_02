@@ -173,8 +173,19 @@ class WaypointRecorder(Node):
         print('  총 %d 개 (필수 요건 20개 이상)' % len(self._order))
 
     def teach(self, point_id: str) -> None:
-        """현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 노드 필요)."""
-        from ninjatt_interfaces.srv import TeachPoint
+        """현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 노드 필요).
+
+        이 파일은 패키지 빌드 없이 `python3 waypoint_recorder.py` 로도 돌아간다.
+        그 경우 ninjatt_interfaces 가 없으므로 teach 만 비활성화되고
+        waypoint 기록 기능은 정상 동작한다.
+        """
+        try:
+            from ninjatt_interfaces.srv import TeachPoint
+        except ImportError:
+            print('  ninjatt_interfaces 가 없다. teach 는 쓸 수 없다.')
+            print('  (waypoint 기록은 그대로 사용 가능하다)')
+            print('  teach 까지 쓰려면 ninjatt_interfaces / ninjatt_mission 을 빌드할 것.')
+            return
 
         cli = self.create_client(TeachPoint, '/ninjatt/teach_point')
         if not cli.wait_for_service(timeout_sec=3.0):
