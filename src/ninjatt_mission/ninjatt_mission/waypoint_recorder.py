@@ -6,16 +6,14 @@
 RViz 로 목표점을 클릭하는 것과 다른 점:
   * 로봇이 실제로 정렬되는 자세를 그대로 저장한다 (점검 자세 = 판정 정확도)
   * 쿼터니언 -> yaw 변환을 사람이 하지 않는다
-  * localization 이 흔들리는 상태에서 찍으면 경고한다 (오차를 그대로 굳히는 것을 방지)
+  * localization 공분산을 참고용으로 같이 보여준다 (기록을 막지는 않는다)
 
 명령
     <이름>            현재 pose 를 그 이름으로 기록 (같은 이름이면 덮어쓰기)
     <이름> <설명>     설명까지 함께 기록
     teach <점검ID>    현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 필요)
     list              지금까지 기록한 목록
-    !<이름>           경고를 무시하고 즉시 기록
     cov               localization 공분산 현황 + 실측 기반 권장 임계값
-    warn <값>         경고 임계값 변경
     del <이름>        삭제
     q                 종료
 
@@ -56,6 +54,10 @@ class WaypointRecorder(Node):
         self.declare_parameter('base_frame', 'base_link')
         self.declare_parameter('cov_warn_xy', 0.05)      # m^2. 이보다 크면 위치 불안정
         self.declare_parameter('cov_warn_yaw', 0.05)     # rad^2
+        # 기본은 끔. localization 이 나쁘다고 기록을 막지 않는다.
+        # 일단 찍어보고 Nav2 가 그 자리로 잘 돌아가는지로 판단하는 편이 빠르다.
+        # 나중에 확인이 필요하면 -p cov_gate:=true 로 켠다.
+        self.declare_parameter('cov_gate', False)
 
         g = self.get_parameter
         self._path = str(g('output_path').value)
@@ -63,6 +65,7 @@ class WaypointRecorder(Node):
         self._base_frame = str(g('base_frame').value)
         self._cov_xy_warn = float(g('cov_warn_xy').value)
         self._cov_yaw_warn = float(g('cov_warn_yaw').value)
+        self._cov_gate = bool(g('cov_gate').value)
 
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self)
@@ -200,7 +203,7 @@ class WaypointRecorder(Node):
             return False
 
         quality = self.localization_quality()
-        if quality != 'ok' and not force:
+        if self._cov_gate and quality != 'ok' and not force:
             print('  경고: localization %s' % quality)
             if self._cov_xy is None:
                 # AMCL 은 로봇이 update_min_d 만큼 움직여야 갱신하고 발행한다.
@@ -291,10 +294,8 @@ HELP = """
   <이름> [설명]      현재 로봇 pose 를 기록 (예: FE01_STAND 1층 현관 소화기)
   teach <점검ID>     현재 자리에서 소화기 기준 좌표 티칭 (예: teach FE-01)
   list               기록 목록
-  !<이름> [설명]     경고 무시하고 즉시 기록 (예: !FE02_STAND)
   cov                localization 공분산 현황 + 권장 임계값
   cov reset          공분산 최대값 초기화 (구간 측정 시작)
-  warn <값>          경고 임계값 변경 (예: warn 0.2)
   del <이름>         삭제
   h                  이 도움말
   q                  종료
@@ -328,9 +329,9 @@ def main(args=None) -> None:
                 if node._cov_xy is None:
                     cov_txt = 'cov ?'
                 else:
-                    cov_txt = 'cov %.3f(%.2fm) %s' % (
-                        node._cov_xy, math.sqrt(node._cov_xy),
-                        'ok' if quality == 'ok' else '불안정')
+                    cov_txt = 'cov %.3f(%.2fm)' % (node._cov_xy, math.sqrt(node._cov_xy))
+                    if node._cov_gate:
+                        cov_txt += ' ok' if quality == 'ok' else ' 불안정'
                 prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | %s] > '
                           % (pose[0], pose[1], math.degrees(pose[2]), cov_txt))
 
