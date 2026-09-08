@@ -76,6 +76,15 @@ class WaypointRecorder(Node):
         self._cov_yaw_max = 0.0
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self._on_amcl, 10)
 
+        # 배터리가 떨어지면 라이다 회전이 불안정해지고 AMCL 이 흔들린다.
+        # 공분산과 전압을 같이 보면 원인이 배터리인지 바로 갈린다.
+        self._voltage = None
+        try:
+            from limo_msgs.msg import LimoStatus
+            self.create_subscription(LimoStatus, '/limo_status', self._on_status, 10)
+        except ImportError:
+            pass    # limo_msgs 없는 환경에서는 전압 표시만 빠진다
+
         self._waypoints: dict[str, dict] = {}
         self._order: list[str] = []
         self._load_existing()
@@ -89,6 +98,9 @@ class WaypointRecorder(Node):
         # 세션 최대값을 기억한다. 임계값을 실측으로 정할 때 이게 근거가 된다.
         self._cov_xy_max = max(self._cov_xy_max, self._cov_xy)
         self._cov_yaw_max = max(self._cov_yaw_max, self._cov_yaw)
+
+    def _on_status(self, msg) -> None:
+        self._voltage = float(msg.battery_voltage)
 
     def current_pose(self):
         """map -> base_link 최신 TF. (x, y, yaw) 또는 None."""
@@ -155,6 +167,10 @@ class WaypointRecorder(Node):
               % (self._cov_xy_max, math.sqrt(self._cov_xy_max),
                  self._cov_yaw_max, math.degrees(math.sqrt(self._cov_yaw_max))))
         print('        (프로그램 시작 후 관측된 최대값. 긴 복도를 왕복한 뒤 볼 것)')
+        if self._voltage is not None:
+            # 전압이 떨어지면 라이다 회전이 불안정해져 스캔 기하가 틀어지고
+            # AMCL 이 흔들린다. 공분산이 나쁠 때 이 값을 같이 봐야 원인이 갈린다.
+            print('  배터리  %.1f V' % self._voltage)
 
         # 정상 구간의 최대값보다 조금 위에 임계값을 잡아야
         # 평소에는 통과하고 진짜 흔들릴 때만 걸린다.
@@ -332,8 +348,9 @@ def main(args=None) -> None:
                     cov_txt = 'cov %.3f(%.2fm)' % (node._cov_xy, math.sqrt(node._cov_xy))
                     if node._cov_gate:
                         cov_txt += ' ok' if quality == 'ok' else ' 불안정'
-                prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | %s] > '
-                          % (pose[0], pose[1], math.degrees(pose[2]), cov_txt))
+                batt = '' if node._voltage is None else (' | %.1fV' % node._voltage)
+                prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | %s%s] > '
+                          % (pose[0], pose[1], math.degrees(pose[2]), cov_txt, batt))
 
             try:
                 line = input(prompt).strip()
