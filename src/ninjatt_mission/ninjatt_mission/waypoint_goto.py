@@ -11,7 +11,7 @@ waypoint_recorder 로 찍은 좌표가 쓸만한지는 공분산이 아니라
 
 명령
     <이름>            그 waypoint 로 이동. 도착 후 오차 출력
-    tour              전체를 순서대로 순회
+    tour              전체를 이름 번호 순으로 순회 (fe_1 -> fe_2 -> ...)
     tour <n1> <n2>    지정한 것만 순서대로
     list              waypoint 목록
     stats             지금까지의 오차 통계 (시험기록서용)
@@ -45,6 +45,27 @@ CSV_HEADER = ['time', 'name', 'result', 'elapsed_s',
 
 def quat_to_yaw(x: float, y: float, z: float, w: float) -> float:
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def natural_key(name: str):
+    """이름 안의 숫자를 숫자로 보고 정렬한다.
+
+    문자열 정렬이면 fe_10 이 fe_2 보다 앞에 온다. 사람이 매긴 번호 순서
+    (fe_1, fe_2, ... fe_10) 를 그대로 따르려면 숫자를 분리해야 한다.
+    """
+    parts = []
+    num = ''
+    for ch in name:
+        if ch.isdigit():
+            num += ch
+        else:
+            if num:
+                parts.append((1, int(num), ''))
+                num = ''
+            parts.append((0, 0, ch))
+    if num:
+        parts.append((1, int(num), ''))
+    return parts
 
 
 def angle_diff(a: float, b: float) -> float:
@@ -219,7 +240,7 @@ class WaypointGoto(Node):
             print('  waypoint 없음')
             return
         print('  %-14s %8s %8s %9s  %s' % ('name', 'x', 'y', 'yaw(deg)', 'description'))
-        for n in self._order:
+        for n in sorted(self._order, key=natural_key):
             w = self._waypoints[n]
             print('  %-14s %8.3f %8.3f %9.1f  %s'
                   % (n, w['x'], w['y'], math.degrees(w['yaw']), w['description']))
@@ -259,7 +280,13 @@ class WaypointGoto(Node):
         print('  CSV: %s' % self._csv)
 
     def tour(self, names) -> None:
-        seq = names or list(self._order)
+        # 인자가 없으면 이름에 매긴 번호 순서로 돈다 (fe_1 -> fe_2 -> fe_3 ...).
+        # 기록한 순서가 아니라 사람이 매긴 순서가 의도한 순찰 순서다.
+        seq = names or sorted(self._order, key=natural_key)
+        unknown = [n for n in seq if n not in self._waypoints]
+        if unknown:
+            print('  없는 waypoint: %s   (list 로 확인)' % ', '.join(unknown))
+            return
         print('  순회 시작: %s' % ' -> '.join(seq))
         for i, n in enumerate(seq, 1):
             print('  [%d/%d] %s' % (i, len(seq), n))
@@ -271,8 +298,8 @@ class WaypointGoto(Node):
 HELP = """
 명령:
   <이름>            그 waypoint 로 이동. 도착 후 오차를 재서 기록
-  tour              전체를 순서대로 순회
-  tour <n1> <n2>    지정한 것만 순서대로
+  tour              전체를 이름 번호 순으로 순회 (fe_1 -> fe_2 -> ...)
+  tour <n1> <n2>    지정한 것만 순서대로 (예: tour fe_1 fe_2 fe_3)
   list              waypoint 목록
   stats             오차 통계 (T-002 / T-003 시험기록서용)
   h                 도움말

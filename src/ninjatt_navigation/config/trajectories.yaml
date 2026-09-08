@@ -1,21 +1,20 @@
 # Trajectory 정의 (필수 요건: 4개 이상)
 # sequence 는 waypoints.yaml 의 name 만 사용한다.
+# 순서는 사람이 매긴 번호 순서를 따른다 (fe_1 -> fe_2 -> fe_3 ...).
 
 trajectories:
-  # 주행 시험용. 남 -> 북 순서로 정렬해 되돌아오는 낭비를 없앴다.
-  #   fe_2 (y=-9.9) -> fe_1 (y=-1.5) -> fe_3 (y=+9.9) -> fe_4 (서쪽 복도)
   test_tour:
-    description: "시험용 4지점 순회 (T-002 / T-003 반복시험)"
-    sequence: [fe_2, fe_1, fe_3, fe_4]
+    description: "시험용 3지점 순회 (T-002 / T-003 반복시험)"
+    sequence: [fe_1, fe_2, fe_3]
 
   # TODO: 소화기 10개를 다 찍은 뒤 아래를 채운다
   full_patrol:
     description: "전체 순찰 - 소화기 10곳"
-    sequence: [fe_2, fe_1, fe_3, fe_4]
+    sequence: [fe_1, fe_2, fe_3, fe_4]
 
   zone_east:
     description: "동쪽 복도 부분 순찰 (x 약 -4 ~ -7)"
-    sequence: [fe_2, fe_1, fe_3]
+    sequence: [fe_1, fe_2, fe_3]
 
   zone_west:
     description: "서쪽 복도 부분 순찰 (x 약 -12)"
