@@ -28,6 +28,7 @@ setup(
             'inspector = ninjatt_mission.inspector_node:main',
             'point_teacher = ninjatt_mission.point_teacher_node:main',
             'waypoint_recorder = ninjatt_mission.waypoint_recorder:main',
+            'waypoint_goto = ninjatt_mission.waypoint_goto:main',
         ],
     },
 )
