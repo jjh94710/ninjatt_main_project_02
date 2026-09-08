@@ -1,0 +1,40 @@
+inspector:
+  ros__parameters:
+    detections_topic: "/ninjatt/detections"
+    color_topic: "/camera/color/image_raw"
+    vision_enable_service: "/ninjatt/vision/enable"
+    default_observe_duration_s: 3.0
+    warmup_s: 0.5               # 추론 ON 직후 첫 프레임 지연 흡수
+
+    # --- 판정 임계값 (T-010 반복시험 결과로 조정할 것) ---
+    tolerance_m: 0.30           # 이 거리 이내면 OK
+    max_search_radius_m: 3.0    # 이 밖의 소화기는 다른 지점 것으로 간주 -> MISSING
+    blockage_radius_m: 0.60     # 기준 위치 이 반경 안의 적치물 -> BLOCKED
+    min_detect_ratio: 0.5       # 프레임 과반 검출되어야 '존재'로 인정
+    min_frames: 6               # 관측 프레임이 이보다 적으면 UNCERTAIN
+    min_confidence: 0.45
+
+    # --- localization 게이트 ---
+    # 이 건물은 남북 약 80 m 의 평행 직선 복도다. 복도 한복판에서는 라이다에 계속
+    # 같은 그림이 보여 AMCL 이 복도 축 방향으로 미끄러진다.
+    # 로봇 위치가 0.5 m 밀리면 소화기 map 좌표도 0.5 m 밀려 전부 DISPLACED 로 뒤집힌다.
+    # 공분산이 임계값을 넘으면 판정을 UNCERTAIN 으로 보류하고 순찰 끝에 재방문한다.
+    localization_gate: true
+    amcl_pose_topic: "/amcl_pose"
+    max_cov_xy: 0.05          # m^2. 표준편차 약 0.22 m 에 해당
+    max_cov_yaw: 0.06         # rad^2. 표준편차 약 14 도에 해당
+
+mission_manager:
+  ros__parameters:
+    report_dir: "~/ninjatt_reports"
+    nav_timeout_s: 90.0
+    nav_retry_count: 3
+    align_settle_s: 1.0         # 도착 후 흔들림이 멎어야 depth 가 안정된다
+    home_waypoint: "WP_HOME"
+
+point_teacher:
+  ros__parameters:
+    detections_topic: "/ninjatt/detections"
+    vision_enable_service: "/ninjatt/vision/enable"
+    default_duration_s: 5.0
+    min_confidence: 0.45

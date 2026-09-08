@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ninjatt_bringup</name>
+  <version>0.1.0</version>
+  <description>전체 시스템 통합 실행 및 전원 인가 후 자동 실행</description>
+  <maintainer email="jjh94710@gmail.com">ninjatt</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>ninjatt_navigation</exec_depend>
+  <exec_depend>ninjatt_vision</exec_depend>
+  <exec_depend>ninjatt_mission</exec_depend>
+  <exec_depend>ninjatt_audio</exec_depend>
+  <exec_depend>limo_bringup</exec_depend>
+
+  <export><build_type>ament_cmake</build_type></export>
+</package>

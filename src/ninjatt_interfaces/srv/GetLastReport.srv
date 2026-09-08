@@ -1,0 +1,4 @@
+---
+bool available
+InspectionReport report
+string json_path

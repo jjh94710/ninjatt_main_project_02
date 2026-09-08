@@ -1,0 +1,40 @@
+# 명명된 Waypoint 정의 (필수 요건: 20개 이상)
+#
+# 좌표 취득 방법 (추측 금지):
+#   1) RViz2 에서 "2D Goal Pose" 로 원하는 지점을 찍고
+#      ros2 topic echo /goal_pose --once
+#   2) 또는 로봇을 손으로 그 자리에 두고
+#      ros2 run tf2_ros tf2_echo map base_link
+#   yaw 는 rad. (quaternion z,w -> yaw = 2*atan2(z,w))
+#
+# 점검지점 waypoint 는 소화기 정면 1.0~1.5 m 에 잡고 소화기를 향하게 한다.
+# 너무 가까우면 bbox 가 화면을 넘고, 너무 멀면 depth 노이즈가 커진다.
+
+waypoints:
+  # --- 대기 / 복귀 ---
+  - {name: "WP_HOME",     x: 0.00, y: 0.00, yaw: 0.00, description: "대기·충전 위치"}
+  - {name: "WP_REPORT",   x: 0.00, y: 0.00, yaw: 0.00, description: "리포트 안내 위치"}
+
+  # --- 점검지점 (소화기 정면 정렬 자세) ---
+  - {name: "FE01_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-01 점검 자세"}
+  - {name: "FE02_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-02 점검 자세"}
+  - {name: "FE03_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-03 점검 자세"}
+  - {name: "FE04_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-04 점검 자세"}
+  - {name: "FE05_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-05 점검 자세"}
+  - {name: "FE06_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-06 점검 자세"}
+  - {name: "FE07_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-07 점검 자세"}
+  - {name: "FE08_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-08 점검 자세"}
+  - {name: "FE09_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-09 점검 자세"}
+  - {name: "FE10_STAND",  x: 0.00, y: 0.00, yaw: 0.00, description: "FE-10 점검 자세"}
+
+  # --- 복도 경유점 (코너 회전 안정화용) ---
+  - {name: "VIA_A1",      x: 0.00, y: 0.00, yaw: 0.00, description: "A구역 진입"}
+  - {name: "VIA_A2",      x: 0.00, y: 0.00, yaw: 0.00, description: "A구역 코너"}
+  - {name: "VIA_A3",      x: 0.00, y: 0.00, yaw: 0.00, description: "A구역 끝"}
+  - {name: "VIA_B1",      x: 0.00, y: 0.00, yaw: 0.00, description: "B구역 진입"}
+  - {name: "VIA_B2",      x: 0.00, y: 0.00, yaw: 0.00, description: "B구역 코너"}
+  - {name: "VIA_B3",      x: 0.00, y: 0.00, yaw: 0.00, description: "B구역 끝"}
+  - {name: "VIA_C1",      x: 0.00, y: 0.00, yaw: 0.00, description: "C구역 진입"}
+  - {name: "VIA_C2",      x: 0.00, y: 0.00, yaw: 0.00, description: "C구역 코너"}
+  - {name: "VIA_NARROW",  x: 0.00, y: 0.00, yaw: 0.00, description: "좁은 통로 진입 (T-004)"}
+  - {name: "VIA_CROSS",   x: 0.00, y: 0.00, yaw: 0.00, description: "두 로봇 교차 구간 (T-006)"}

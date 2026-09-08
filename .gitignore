@@ -1,54 +1,15 @@
-# ROS2 colcon build results
+# colcon 산출물
 build/
 install/
 log/
-Log/
-src/
 
-# Large & Sensitive Files
-./src/OrbbecSDK_ROS2/.git/objects/pack/pack-6ee957e45da8e9d177c974b020f0a6deb776d1d3.pack
-
-
-# Python generated files
-#__pycache__/
-**/__pycache__/
-*.py[cod]
-.pytest_cache/
-.coverage
+# python
+__pycache__/
 *.pyc
 
-# CMake generated files
-CMakeCache.txt
-CMakeFiles/
-compile_commands.json
+# 학습 모델 (용량이 커서 저장소에 넣지 않는다. 배포는 별도 공유)
+*.pt
+*.engine
 
-# VS Code and IDE settings
-.vscode/
-.idea/
-
-# Operating system files
-.DS_Store
-Thumbs.db
-
-# Temporary files
-*.tmp
-*.swp
-*~
-
-# Secret and environment files
-.env
-.env.*
-*.key
-*.pem
-
-# ROS bag files
-bags/
-rosbag/
-*.bag
-*.db3
-*.mcap
-
-# Video and large recording files
-*.mp4
-*.avi
-*.mov
+# 데이터셋 원본
+ninjatt_dataset/

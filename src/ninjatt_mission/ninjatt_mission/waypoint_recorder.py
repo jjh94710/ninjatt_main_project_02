@@ -1,0 +1,276 @@
+"""Waypoint 기록 도구 (대화형).
+
+    ros2 run ninjatt_mission waypoint_recorder
+
+로봇을 원하는 자리에 직접 세운 뒤 이름을 입력하면 그 순간의 실제 pose 를 기록한다.
+RViz 로 목표점을 클릭하는 것과 다른 점:
+  * 로봇이 실제로 정렬되는 자세를 그대로 저장한다 (점검 자세 = 판정 정확도)
+  * 쿼터니언 -> yaw 변환을 사람이 하지 않는다
+  * localization 이 흔들리는 상태에서 찍으면 경고한다 (오차를 그대로 굳히는 것을 방지)
+
+명령
+    <이름>            현재 pose 를 그 이름으로 기록 (같은 이름이면 덮어쓰기)
+    <이름> <설명>     설명까지 함께 기록
+    teach <점검ID>    현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 필요)
+    list              지금까지 기록한 목록
+    del <이름>        삭제
+    q                 종료
+
+기록할 때마다 파일에 즉시 저장된다. 중간에 죽어도 잃지 않는다.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import threading
+import time
+
+import rclpy
+from geometry_msgs.msg import PoseWithCovarianceStamped
+from rclpy.duration import Duration
+from rclpy.node import Node
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformListener
+
+HEADER = """# 명명된 Waypoint 정의 (필수 요건: 20개 이상)
+# waypoint_recorder 로 로봇 실제 pose 를 기록한 파일이다. 손으로 고치지 말 것.
+#   ros2 run ninjatt_mission waypoint_recorder
+"""
+
+
+def quat_to_yaw(x: float, y: float, z: float, w: float) -> float:
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+class WaypointRecorder(Node):
+
+    def __init__(self) -> None:
+        super().__init__('waypoint_recorder')
+        self.declare_parameter('output_path', os.path.expanduser('~/ninjatt_waypoints.yaml'))
+        self.declare_parameter('map_frame', 'map')
+        self.declare_parameter('base_frame', 'base_link')
+        self.declare_parameter('cov_warn_xy', 0.05)      # m^2. 이보다 크면 위치 불안정
+        self.declare_parameter('cov_warn_yaw', 0.05)     # rad^2
+
+        g = self.get_parameter
+        self._path = str(g('output_path').value)
+        self._map_frame = str(g('map_frame').value)
+        self._base_frame = str(g('base_frame').value)
+        self._cov_xy_warn = float(g('cov_warn_xy').value)
+        self._cov_yaw_warn = float(g('cov_warn_yaw').value)
+
+        self._tf_buffer = Buffer()
+        self._tf_listener = TransformListener(self._tf_buffer, self)
+
+        self._cov_xy = None
+        self._cov_yaw = None
+        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self._on_amcl, 10)
+
+        self._waypoints: dict[str, dict] = {}
+        self._order: list[str] = []
+        self._load_existing()
+
+    # ------------------------------------------------------------------ 상태
+    def _on_amcl(self, msg: PoseWithCovarianceStamped) -> None:
+        self._cov_xy = max(msg.pose.covariance[0], msg.pose.covariance[7])
+        self._cov_yaw = msg.pose.covariance[35]
+
+    def current_pose(self):
+        """map -> base_link 최신 TF. (x, y, yaw) 또는 None."""
+        try:
+            tf = self._tf_buffer.lookup_transform(
+                self._map_frame, self._base_frame, Time(),
+                timeout=Duration(seconds=0.5))
+        except Exception:  # noqa: BLE001
+            return None
+        t = tf.transform.translation
+        r = tf.transform.rotation
+        return t.x, t.y, quat_to_yaw(r.x, r.y, r.z, r.w)
+
+    def localization_quality(self) -> str:
+        if self._cov_xy is None:
+            return 'amcl 미수신'
+        if self._cov_xy > self._cov_xy_warn or self._cov_yaw > self._cov_yaw_warn:
+            return '불안정 (cov_xy=%.3f cov_yaw=%.3f)' % (self._cov_xy, self._cov_yaw)
+        return 'ok'
+
+    # ------------------------------------------------------------------ 파일
+    def _load_existing(self) -> None:
+        if not os.path.exists(self._path):
+            return
+        try:
+            import yaml
+            data = yaml.safe_load(open(self._path, encoding='utf-8')) or {}
+            for item in data.get('waypoints', []):
+                name = str(item['name'])
+                self._waypoints[name] = {
+                    'name': name, 'x': float(item['x']), 'y': float(item['y']),
+                    'yaw': float(item.get('yaw', 0.0)),
+                    'description': str(item.get('description', ''))}
+                self._order.append(name)
+            print('기존 파일에서 %d 개 불러옴: %s' % (len(self._order), self._path))
+        except Exception as exc:  # noqa: BLE001
+            print('기존 파일 읽기 실패 (무시하고 새로 시작): %s' % exc)
+
+    def save(self) -> None:
+        with open(self._path, 'w', encoding='utf-8') as f:
+            f.write(HEADER)
+            f.write('\nwaypoints:\n')
+            for name in self._order:
+                w = self._waypoints[name]
+                f.write('  - {name: "%s", x: %.4f, y: %.4f, yaw: %.4f, description: "%s"}\n'
+                        % (w['name'], w['x'], w['y'], w['yaw'], w['description']))
+
+    # ------------------------------------------------------------------ 명령
+    def record(self, name: str, description: str = '') -> bool:
+        pose = self.current_pose()
+        if pose is None:
+            print('  TF(%s -> %s) 를 받지 못했다. Nav2/AMCL 이 떠 있는지 확인할 것.'
+                  % (self._map_frame, self._base_frame))
+            return False
+
+        quality = self.localization_quality()
+        if quality != 'ok':
+            print('  경고: localization %s' % quality)
+            print('  이 상태로 기록하면 오차가 그대로 굳는다. 그래도 기록하려면 다시 입력.')
+            if getattr(self, '_last_warned', '') != name:
+                self._last_warned = name
+                return False
+        self._last_warned = ''
+
+        x, y, yaw = pose
+        replaced = name in self._waypoints
+        self._waypoints[name] = {'name': name, 'x': x, 'y': y, 'yaw': yaw,
+                                 'description': description}
+        if not replaced:
+            self._order.append(name)
+        self.save()
+
+        print('  %s %s  x=%.3f y=%.3f yaw=%.3f rad (%.1f deg)'
+              % ('덮어씀' if replaced else '기록', name, x, y, yaw, math.degrees(yaw)))
+        print('  저장 %d 개 -> %s' % (len(self._order), self._path))
+        return True
+
+    def delete(self, name: str) -> None:
+        if name not in self._waypoints:
+            print('  없는 이름: %s' % name)
+            return
+        del self._waypoints[name]
+        self._order.remove(name)
+        self.save()
+        print('  삭제: %s (남은 %d 개)' % (name, len(self._order)))
+
+    def show(self) -> None:
+        if not self._order:
+            print('  아직 없음')
+            return
+        print('  %-16s %8s %8s %8s  %s' % ('name', 'x', 'y', 'yaw(deg)', 'description'))
+        for name in self._order:
+            w = self._waypoints[name]
+            print('  %-16s %8.3f %8.3f %8.1f  %s'
+                  % (w['name'], w['x'], w['y'], math.degrees(w['yaw']), w['description']))
+        print('  총 %d 개 (필수 요건 20개 이상)' % len(self._order))
+
+    def teach(self, point_id: str) -> None:
+        """현재 자리에서 소화기 기준 좌표 티칭 (point_teacher 노드 필요)."""
+        from ninjatt_interfaces.srv import TeachPoint
+
+        cli = self.create_client(TeachPoint, '/ninjatt/teach_point')
+        if not cli.wait_for_service(timeout_sec=3.0):
+            print('  point_teacher 가 없다. 아래로 먼저 띄울 것:')
+            print('    ros2 launch ninjatt_mission mission.launch.py enable_teacher:=true')
+            return
+
+        req = TeachPoint.Request()
+        req.point_id = point_id
+        req.observe_duration_s = 5.0
+        req.append_to_file = True
+        print('  5초간 관측 중...')
+        fut = cli.call_async(req)
+        start = time.time()
+        while not fut.done() and time.time() - start < 15.0:
+            time.sleep(0.05)
+        if not fut.done():
+            print('  응답 없음 (타임아웃)')
+            return
+        res = fut.result()
+        print('  %s' % res.message)
+        if res.success:
+            print('  -> %s 에 추가됨' % res.output_path)
+
+
+HELP = """
+명령:
+  <이름> [설명]      현재 로봇 pose 를 기록 (예: FE01_STAND 1층 현관 소화기)
+  teach <점검ID>     현재 자리에서 소화기 기준 좌표 티칭 (예: teach FE-01)
+  list               기록 목록
+  del <이름>         삭제
+  h                  이 도움말
+  q                  종료
+"""
+
+
+def main(args=None) -> None:
+    rclpy.init(args=args)
+    node = WaypointRecorder()
+
+    # TF/AMCL 콜백이 돌아야 하므로 spin 은 별도 스레드에서.
+    spin_thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
+    spin_thread.start()
+    time.sleep(1.0)     # TF 버퍼가 채워질 시간
+
+    print(HELP)
+    try:
+        while rclpy.ok():
+            pose = node.current_pose()
+            quality = node.localization_quality()
+            if pose is None:
+                prompt = '[TF 없음] > '
+            else:
+                prompt = ('[x=%.2f y=%.2f yaw=%.0f도 | loc:%s] > '
+                          % (pose[0], pose[1], math.degrees(pose[2]), quality))
+
+            try:
+                line = input(prompt).strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            if not line:
+                continue
+
+            parts = line.split(maxsplit=1)
+            cmd = parts[0]
+            rest = parts[1] if len(parts) > 1 else ''
+
+            if cmd in ('q', 'quit', 'exit'):
+                break
+            if cmd in ('h', 'help', '?'):
+                print(HELP)
+            elif cmd == 'list':
+                node.show()
+            elif cmd == 'del':
+                if rest:
+                    node.delete(rest.strip())
+                else:
+                    print('  사용법: del <이름>')
+            elif cmd == 'teach':
+                if rest:
+                    node.teach(rest.strip())
+                else:
+                    print('  사용법: teach <점검ID>   예: teach FE-01')
+            else:
+                node.record(cmd, rest)
+
+    finally:
+        node.save()
+        print('\n저장 완료: %s (%d 개)' % (node._path, len(node._order)))
+        print('확인 후 아래로 복사할 것:')
+        print('  cp %s ~/ninjatt_ws/src/ninjatt_navigation/config/waypoints.yaml'
+              % node._path)
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

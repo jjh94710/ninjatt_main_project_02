@@ -1,0 +1,14 @@
+# 티칭 모드: 정상 상태의 소화기를 관측해 기준 map 좌표를 산출한다.
+# 기준 좌표를 추측으로 적지 않기 위한 서비스. (제약사항: 측정값 사용, 추측 숫자 금지)
+
+string  point_id
+string  class_name            # 빈 문자열이면 기본 클래스 사용
+float32 observe_duration_s    # 0 이면 기본값 사용
+bool    append_to_file        # true 면 output_path yaml 에 누적 저장
+---
+bool    success
+geometry_msgs/Point position_map
+float32 stddev_m              # 샘플 산포 (클수록 신뢰 낮음 -> 재티칭)
+uint16  sample_count
+string  output_path
+string  message

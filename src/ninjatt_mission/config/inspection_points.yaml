@@ -1,0 +1,34 @@
+# 소화기 점검지점 정의
+#
+# expected_object 는 반드시 티칭으로 "측정"해서 채울 것 (추측 숫자 금지).
+#   1) 정상 상태의 소화기 앞에 로봇을 세운다
+#   2) ros2 service call /ninjatt/teach_point ninjatt_interfaces/srv/TeachPoint \
+#        "{point_id: 'FE-01', observe_duration_s: 5.0, append_to_file: true}"
+#   3) ~/ninjatt_taught_points.yaml 의 값을 여기로 옮긴다 (stddev 0.05 m 이하 확인)
+#
+# tolerance_m : 이 거리 이내면 제자리로 판정. 초기 0.30 m 로 시작해
+#               T-010 반복시험 결과를 보고 지점별로 조정할 것.
+
+inspection_points:
+  - id: "FE-01"
+    name: "1층 현관 소화기"
+    waypoint: "FE01_STAND"
+    expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO 티칭으로 채울 것
+    tolerance_m: 0.30
+    class_name: "fire_extinguisher"
+    observe_duration_s: 3.0
+    check_blockage: true
+    enabled: true
+    note: "바닥 설치형"
+
+  - id: "FE-02"
+    name: "1층 복도 중앙 소화기"
+    waypoint: "FE02_STAND"
+    expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO
+    tolerance_m: 0.30
+    observe_duration_s: 3.0
+    check_blockage: true
+    enabled: true
+
+  # TODO: FE-03 ~ FE-10 을 같은 형식으로 추가할 것.
+  # 점검지점 10개 + 경유점 8개 + 대기/복귀 2개 = waypoint 20개를 맞춘다.

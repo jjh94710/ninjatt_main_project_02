@@ -1,0 +1,13 @@
+# 순찰 실행. Cancel 시 안전 정지 (필수 시험 T-013)
+string trajectory_name        # full_patrol / zone_a / recheck / return_home
+bool   recheck_abnormal       # 이상/불확실 지점 순찰 끝에 재방문
+---
+InspectionReport report
+bool   success
+string message
+---
+string current_point_id
+uint16 point_index
+uint16 point_total
+uint8  progress_percent
+string state_name

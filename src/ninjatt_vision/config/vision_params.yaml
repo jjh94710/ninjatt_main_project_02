@@ -1,0 +1,26 @@
+# 실제 토픽 이름은 반드시 로봇에서 확인 후 수정할 것:
+#   ros2 topic list | grep camera
+#   ros2 topic echo /camera/depth/image_raw --field encoding --once
+yolo_detector:
+  ros__parameters:
+    model_path: ""              # bringup launch 에서 절대경로로 주입 (share 디렉터리 기준)
+    device: "cuda:0"            # PC 시험 시 "cpu"
+    imgsz: 640
+    conf_threshold: 0.45
+    iou_threshold: 0.5
+
+    color_topic: "/camera/color/image_raw"
+    depth_topic: "/camera/depth/image_raw"
+    depth_info_topic: "/camera/depth/camera_info"
+
+    map_frame: "map"
+    depth_scale: 0.001          # 16UC1(mm) -> m. 32FC1 이면 이 값은 무시된다
+    center_ratio: 0.3           # bbox 중앙 30% 만 depth 샘플링
+    min_depth_m: 0.25
+    max_depth_m: 4.0
+    min_valid_ratio: 0.3        # 유효 depth 비율이 이보다 낮으면 좌표 신뢰 안 함
+    sync_slop_s: 0.06
+    tf_timeout_s: 0.25
+    max_rate_hz: 10.0
+    publish_debug_image: true
+    start_enabled: false        # Mission Manager 가 OBSERVE 에서만 켠다

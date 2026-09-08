@@ -1,0 +1,181 @@
+"""판정 로직 단위시험 - 로봇/ROS 없이 PC 에서 실행 가능.
+
+    cd ~/ninjatt_ws/src/ninjatt_mission && python3 -m pytest test -v
+
+시험기록서(T-010)의 근거 자료로 그대로 쓸 수 있다.
+"""
+
+from ninjatt_mission.inspection_judge import (
+    STATUS_BLOCKED, STATUS_DISPLACED, STATUS_MISSING, STATUS_OK, STATUS_UNCERTAIN,
+    JudgeParams, Sample, judge_point, teach_position,
+)
+
+EXPECTED = (3.40, 0.85, 0.20)
+PARAMS = JudgeParams()
+
+
+def frames(n, class_name='fire_extinguisher', x=3.40, y=0.85, conf=0.9,
+           has_position=True):
+    return [Sample(class_name=class_name, confidence=conf, has_position=has_position,
+                   x=x, y=y, z=0.2, frame_index=i) for i in range(n)]
+
+
+def test_ok_when_at_expected_position():
+    r = judge_point(frames(10), EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_OK
+    assert r.offset_m < 0.05
+    assert r.detect_count == 10
+
+
+def test_ok_within_tolerance():
+    # 기준에서 0.20 m -> 허용 0.30 m 이내이므로 정상
+    r = judge_point(frames(10, x=3.60), EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_OK
+    assert 0.19 < r.offset_m < 0.21
+
+
+def test_displaced_beyond_tolerance():
+    # 기준에서 0.80 m 이동 -> 이탈
+    r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_DISPLACED
+    assert 0.79 < r.offset_m < 0.81
+
+
+def test_missing_when_not_detected():
+    r = judge_point([], EXPECTED, frame_count=10)
+    assert r.status == STATUS_MISSING
+
+
+def test_missing_with_stand_evidence():
+    # 거치대만 보이고 소화기가 없다 -> MISSING 확정 근거
+    samples = frames(10, class_name='extinguisher_stand')
+    r = judge_point(samples, EXPECTED, frame_count=10)
+    assert r.status == STATUS_MISSING
+    assert '거치대' in r.note
+
+
+def test_far_away_detection_is_not_our_extinguisher():
+    # 5 m 밖의 다른 소화기가 잡혀도 이 지점의 것으로 오인하지 않는다
+    samples = frames(10, x=8.40)
+    r = judge_point(samples, EXPECTED, frame_count=10)
+    assert r.status == STATUS_MISSING
+
+
+def test_blocked_by_obstacle():
+    samples = frames(10) + frames(10, class_name='obstacle_box', x=3.45, y=0.90)
+    r = judge_point(samples, EXPECTED, frame_count=10)
+    assert r.status == STATUS_BLOCKED
+
+
+def test_uncertain_when_depth_invalid():
+    samples = frames(10, has_position=False)
+    r = judge_point(samples, EXPECTED, frame_count=10)
+    assert r.status == STATUS_UNCERTAIN
+    assert 'depth' in r.note
+
+
+def test_uncertain_when_too_few_frames():
+    r = judge_point(frames(3), EXPECTED, frame_count=3)
+    assert r.status == STATUS_UNCERTAIN
+
+
+def test_low_confidence_is_ignored():
+    r = judge_point(frames(10, conf=0.20), EXPECTED, frame_count=10)
+    assert r.status == STATUS_MISSING
+
+
+def test_single_outlier_does_not_move_median():
+    # 9 프레임 정상 + 1 프레임 튄 값 -> 중앙값이 흔들리지 않아야 한다
+    samples = frames(9) + [Sample('fire_extinguisher', 0.9, True, 3.40, 2.50, 0.2, 9)]
+    r = judge_point(samples, EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_OK
+
+
+def test_minority_detection_is_missing():
+    # 10 프레임 중 3 프레임만 검출 -> 과반 미달
+    samples = frames(3)
+    r = judge_point(samples, EXPECTED, frame_count=10)
+    assert r.status == STATUS_MISSING
+
+
+def test_teach_position_returns_median_and_stddev():
+    pos, stddev, count = teach_position(frames(20))
+    assert count == 20
+    assert abs(pos[0] - 3.40) < 1e-6
+    assert stddev < 1e-6
+
+
+def test_teach_position_reports_spread():
+    samples = [Sample('fire_extinguisher', 0.9, True, 3.40 + 0.1 * (i % 2), 0.85, 0.2, i)
+               for i in range(10)]
+    pos, stddev, count = teach_position(samples)
+    assert count == 10
+    assert stddev > 0.04     # 산포가 크면 재티칭 신호
+
+
+# ---------------------------------------------------------------- localization 게이트
+
+from ninjatt_mission.inspection_judge import (  # noqa: E402
+    apply_localization_gate, localization_ok,
+)
+
+
+def test_localization_ok_within_threshold():
+    assert localization_ok(0.02, 0.03, 0.05, 0.06)
+
+
+def test_localization_not_ok_when_xy_high():
+    assert not localization_ok(0.12, 0.01, 0.05, 0.06)
+
+
+def test_localization_not_ok_when_yaw_high():
+    assert not localization_ok(0.01, 0.20, 0.05, 0.06)
+
+
+def test_localization_ok_when_amcl_not_received():
+    # 공분산 미수신이면 판단하지 않는다 (게이트가 시스템을 막아서는 안 된다)
+    assert localization_ok(None, None, 0.05, 0.06)
+
+
+def test_gate_holds_displaced_when_localization_bad():
+    # 긴 복도에서 AMCL 이 밀려 멀쩡한 소화기가 DISPLACED 로 나온 경우
+    r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_DISPLACED
+
+    gated = apply_localization_gate(r, cov_xy=0.30, cov_yaw=0.01)
+    assert gated.status == STATUS_UNCERTAIN
+    assert 'DISPLACED' in gated.note        # 원래 판정을 기록에 남긴다
+    assert gated.offset_m > 0.7             # 측정값은 지우지 않는다
+
+
+def test_gate_passes_when_localization_good():
+    r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
+    gated = apply_localization_gate(r, cov_xy=0.01, cov_yaw=0.01)
+    assert gated.status == STATUS_DISPLACED
+
+
+def test_gate_also_holds_ok_verdict():
+    # localization 을 믿을 수 없으면 OK 도 믿을 수 없다 (오차가 상쇄됐을 수 있다)
+    r = judge_point(frames(10), EXPECTED, frame_count=10, tolerance_m=0.30)
+    assert r.status == STATUS_OK
+    assert apply_localization_gate(r, cov_xy=0.30, cov_yaw=0.01).status == STATUS_UNCERTAIN
+
+
+def test_gate_does_not_overwrite_existing_uncertain_reason():
+    r = judge_point(frames(10, has_position=False), EXPECTED, frame_count=10)
+    assert r.status == STATUS_UNCERTAIN
+    gated = apply_localization_gate(r, cov_xy=0.30, cov_yaw=0.01)
+    assert gated.status == STATUS_UNCERTAIN
+    assert 'depth' in gated.note            # 원래 사유가 유지된다
+
+
+def test_gate_can_be_disabled():
+    r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
+    gated = apply_localization_gate(r, cov_xy=9.9, cov_yaw=9.9, enabled=False)
+    assert gated.status == STATUS_DISPLACED
+
+
+def test_gate_skipped_when_no_amcl():
+    r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
+    gated = apply_localization_gate(r, cov_xy=None, cov_yaw=None)
+    assert gated.status == STATUS_DISPLACED

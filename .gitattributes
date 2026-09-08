@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.pgm  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.pdf  binary
+*.wav  binary
+*.pt   binary
+*.engine binary

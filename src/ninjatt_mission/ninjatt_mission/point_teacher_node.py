@@ -1,0 +1,167 @@
+"""티칭 노드 - 기준 좌표를 '측정'해서 등록한다.
+
+제약사항 4 "측정 값 사용, 추측 숫자 금지" 를 만족시키기 위한 도구.
+정상 상태의 소화기 앞에 로봇을 세워두고 호출하면,
+관측된 map 좌표의 중앙값과 산포를 계산해 yaml 조각으로 저장한다.
+
+사용:
+  ros2 service call /ninjatt/teach_point ninjatt_interfaces/srv/TeachPoint \
+      "{point_id: 'FE-01', observe_duration_s: 5.0, append_to_file: true}"
+
+stddev_m 이 0.05 m 를 넘으면 관측 자세가 나쁜 것이다.
+로봇을 더 정면으로/가깝게 세우고 다시 티칭할 것.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+import rclpy
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from std_srvs.srv import SetBool
+
+from ninjatt_interfaces.msg import DetectionArray
+from ninjatt_interfaces.srv import TeachPoint
+
+from ninjatt_mission.inspection_judge import Sample, teach_position
+
+TEMPLATE = """  - id: "%s"
+    name: "TODO 위치 이름"
+    waypoint: "TODO_WAYPOINT"
+    expected_object:
+      x: %.4f
+      y: %.4f
+      z: %.4f
+    tolerance_m: 0.30
+    class_name: "fire_extinguisher"
+    observe_duration_s: 3.0
+    check_blockage: true
+    # 티칭 산포 stddev = %.4f m / 샘플 %d 개 / %s
+"""
+
+
+class PointTeacher(Node):
+
+    def __init__(self) -> None:
+        super().__init__('point_teacher')
+        cb = ReentrantCallbackGroup()
+
+        self.declare_parameter('detections_topic', '/ninjatt/detections')
+        self.declare_parameter('vision_enable_service', '/ninjatt/vision/enable')
+        self.declare_parameter('output_path',
+                               os.path.expanduser('~/ninjatt_taught_points.yaml'))
+        self.declare_parameter('default_duration_s', 5.0)
+        self.declare_parameter('min_confidence', 0.45)
+
+        g = self.get_parameter
+        self._output = str(g('output_path').value)
+        self._default_duration = float(g('default_duration_s').value)
+        self._min_conf = float(g('min_confidence').value)
+
+        self._lock = threading.Lock()
+        self._collecting = False
+        self._samples: list[Sample] = []
+        self._frames = 0
+
+        self.create_subscription(DetectionArray, str(g('detections_topic').value),
+                                 self._on_detections, 10, callback_group=cb)
+        self._vision_cli = self.create_client(SetBool, str(g('vision_enable_service').value),
+                                              callback_group=cb)
+        self.create_service(TeachPoint, '/ninjatt/teach_point', self._on_teach,
+                            callback_group=cb)
+        self.get_logger().info('point_teacher 준비 완료 -> %s' % self._output)
+
+    def _on_detections(self, msg: DetectionArray) -> None:
+        with self._lock:
+            if not self._collecting:
+                return
+            idx = self._frames
+            self._frames += 1
+            for d in msg.detections:
+                self._samples.append(Sample(
+                    class_name=d.class_name, confidence=float(d.confidence),
+                    has_position=bool(d.has_position),
+                    x=float(d.position_map.x), y=float(d.position_map.y),
+                    z=float(d.position_map.z), frame_index=idx))
+
+    def _set_vision(self, enabled: bool) -> None:
+        if not self._vision_cli.wait_for_service(timeout_sec=2.0):
+            self.get_logger().error('vision enable 서비스 응답 없음')
+            return
+        req = SetBool.Request()
+        req.data = enabled
+        fut = self._vision_cli.call_async(req)
+        start = time.time()
+        while not fut.done() and time.time() - start < 3.0:
+            time.sleep(0.02)
+
+    def _on_teach(self, req: TeachPoint.Request, res: TeachPoint.Response):
+        duration = req.observe_duration_s if req.observe_duration_s > 0.0 \
+            else self._default_duration
+        class_name = req.class_name or 'fire_extinguisher'
+
+        with self._lock:
+            self._samples = []
+            self._frames = 0
+            self._collecting = True
+
+        self._set_vision(True)
+        time.sleep(duration)
+
+        with self._lock:
+            self._collecting = False
+            samples = list(self._samples)
+        self._set_vision(False)
+
+        pos, stddev, count = teach_position(samples, class_name, self._min_conf)
+        res.output_path = self._output
+        res.sample_count = count
+        res.stddev_m = float(stddev)
+
+        if pos is None:
+            res.success = False
+            res.message = ('유효 검출 없음 (샘플 %d). 조명/거리/모델 확인 필요.'
+                           % len(samples))
+            self.get_logger().warn(res.message)
+            return res
+
+        res.success = True
+        res.position_map.x, res.position_map.y, res.position_map.z = pos
+        quality = 'GOOD' if stddev <= 0.05 else 'RETEACH 권장 (산포 큼)'
+        res.message = ('%s x=%.3f y=%.3f z=%.3f stddev=%.3f m samples=%d'
+                       % (quality, pos[0], pos[1], pos[2], stddev, count))
+        self.get_logger().info(res.message)
+
+        if req.append_to_file:
+            new_file = not os.path.exists(self._output)
+            with open(self._output, 'a', encoding='utf-8') as f:
+                if new_file:
+                    f.write('inspection_points:\n')
+                f.write(TEMPLATE % (req.point_id, pos[0], pos[1], pos[2],
+                                    stddev, count, quality))
+            self.get_logger().info('저장: %s (확인 후 config 로 옮길 것)' % self._output)
+
+        return res
+
+
+def main(args=None) -> None:
+    rclpy.init(args=args)
+    node = PointTeacher()
+    executor = MultiThreadedExecutor()
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

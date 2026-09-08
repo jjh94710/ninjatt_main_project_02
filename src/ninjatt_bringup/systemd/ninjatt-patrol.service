@@ -1,0 +1,27 @@
+# 전원 인가 후 자동 실행 (필수 요건 5 / 시험 T-012)
+#
+# 설치:
+#   sudo cp ninjatt-patrol.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable ninjatt-patrol.service
+#   sudo systemctl start ninjatt-patrol.service
+#
+# 로그 확인 (Wi-Fi 없이도 Jetson 로컬에서 확인 가능해야 한다):
+#   journalctl -u ninjatt-patrol -f
+
+[Unit]
+Description=NinjaTT 소화기 순찰 로봇
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=agilex
+Environment="HOME=/home/agilex"
+ExecStart=/home/agilex/ninjatt_ws/src/ninjatt_bringup/systemd/start_patrol.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
