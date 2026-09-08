@@ -120,6 +120,20 @@ class WaypointRecorder(Node):
                   % math.sqrt(value))
             print('        판정 허용오차 0.30 m 와 비교하면 여유가 거의 없다.')
 
+    def reset_cov(self) -> None:
+        """최대값 기록을 지운다.
+
+        초기 위치를 찍은 직후에는 파티클이 넓게 퍼져 있어 공분산이 크다.
+        그 수렴 과정의 값이 최대값에 남으면 구간 측정이 오염된다.
+        AMCL 이 수렴한 뒤 이걸 눌러 0 으로 만들고, 그때부터 한 구간을 주행하면
+        그 구간만의 최대값이 깨끗하게 잡힌다.
+        """
+        self._cov_xy_max = self._cov_xy or 0.0
+        self._cov_yaw_max = self._cov_yaw or 0.0
+        print('  최대값 초기화. 지금부터 주행한 구간의 최대값만 잡힌다.')
+        print('  (현재값 cov_xy=%.4f cov_yaw=%.4f 부터 시작)'
+              % (self._cov_xy_max, self._cov_yaw_max))
+
     def show_cov(self) -> None:
         """공분산 현황과 실측 기반 권장 임계값을 출력한다.
 
@@ -279,6 +293,7 @@ HELP = """
   list               기록 목록
   !<이름> [설명]     경고 무시하고 즉시 기록 (예: !FE02_STAND)
   cov                localization 공분산 현황 + 권장 임계값
+  cov reset          공분산 최대값 초기화 (구간 측정 시작)
   warn <값>          경고 임계값 변경 (예: warn 0.2)
   del <이름>         삭제
   h                  이 도움말
@@ -337,7 +352,10 @@ def main(args=None) -> None:
             elif cmd == 'list':
                 node.show()
             elif cmd == 'cov':
-                node.show_cov()
+                if rest.strip() == 'reset':
+                    node.reset_cov()
+                else:
+                    node.show_cov()
             elif cmd == 'del':
                 if rest:
                     node.delete(rest.strip())
