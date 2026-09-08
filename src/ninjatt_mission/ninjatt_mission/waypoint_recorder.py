@@ -30,6 +30,7 @@ import time
 import rclpy
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.duration import Duration
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformListener
@@ -140,7 +141,7 @@ class WaypointRecorder(Node):
         try:
             import yaml
             data = yaml.safe_load(open(self._path, encoding='utf-8')) or {}
-            for item in data.get('waypoints', []):
+            for item in (data.get('waypoints') or []):
                 name = str(item['name'])
                 self._waypoints[name] = {
                     'name': name, 'x': float(item['x']), 'y': float(item['y']),
@@ -171,10 +172,16 @@ class WaypointRecorder(Node):
         quality = self.localization_quality()
         if quality != 'ok':
             print('  경고: localization %s' % quality)
-            print('  이 상태로 기록하면 오차가 그대로 굳는다. 그래도 기록하려면 다시 입력.')
+            if self._cov_xy is None:
+                # AMCL 은 로봇이 update_min_d 만큼 움직여야 갱신하고 발행한다.
+                # 정지 상태로 켜면 /amcl_pose 가 한 번도 안 온다.
+                print('  AMCL 은 로봇이 움직여야 위치를 발행한다.')
+                print('  로봇을 30 cm 정도 앞뒤로 움직이면 cov 값이 뜬다.')
+            print('  그래도 지금 기록하려면 "%s" 를 그대로 한 번 더 입력.' % name)
             if getattr(self, '_last_warned', '') != name:
                 self._last_warned = name
                 return False
+            print('  (경고를 무시하고 기록한다)')
         self._last_warned = ''
 
         x, y, yaw = pose
@@ -266,7 +273,12 @@ def main(args=None) -> None:
     node = WaypointRecorder()
 
     # TF/AMCL 콜백이 돌아야 하므로 spin 은 별도 스레드에서.
-    spin_thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
+    # rclpy.spin() 을 직접 스레드에 넣으면 종료할 때 스레드가 아직 노드를 쓰는 중에
+    # destroy_node() 가 불려 "terminate called without an active exception" 으로 죽는다.
+    # executor 를 쥐고 있어야 종료 전에 spin 을 멈추고 join 할 수 있다.
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    spin_thread = threading.Thread(target=executor.spin, daemon=True)
     spin_thread.start()
     time.sleep(1.0)     # TF 버퍼가 채워질 시간
 
@@ -324,9 +336,17 @@ def main(args=None) -> None:
     finally:
         node.save()
         print('\n저장 완료: %s (%d 개)' % (node._path, len(node._order)))
-        print('확인 후 아래로 복사할 것:')
-        print('  cp %s ~/ninjatt_ws/src/ninjatt_navigation/config/waypoints.yaml'
-              % node._path)
+        if node._order:
+            print('PC 로 가져가려면 (PC 쪽 터미널에서):')
+            print('  scp %s@%s:%s .'
+                  % (os.environ.get('USER', 'wego'),
+                     os.uname().nodename if hasattr(os, 'uname') else 'robot',
+                     node._path))
+
+        # 순서가 중요하다: spin 을 먼저 멈추고 스레드를 걷어낸 뒤에 노드를 파괴한다.
+        executor.shutdown()
+        spin_thread.join(timeout=2.0)
+        executor.remove_node(node)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

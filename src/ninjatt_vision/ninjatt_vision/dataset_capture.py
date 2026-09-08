@@ -31,6 +31,7 @@ from datetime import datetime
 import rclpy
 from cv_bridge import CvBridge
 from rclpy.duration import Duration
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
 from rclpy.time import Time
@@ -200,7 +201,12 @@ HELP = """
 def main(args=None) -> None:
     rclpy.init(args=args)
     node = DatasetCapture()
-    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start()
+    # rclpy.spin() 을 직접 스레드에 넣으면 종료 시 destroy_node() 와 겹쳐
+    # "terminate called without an active exception" 으로 죽는다.
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    spin_thread = threading.Thread(target=executor.spin, daemon=True)
+    spin_thread.start()
     time.sleep(1.0)
 
     print(HELP)
@@ -241,6 +247,10 @@ def main(args=None) -> None:
         node.show()
         print('\n다음 단계: 라벨링 후')
         print('  ros2 run ninjatt_vision split_dataset')
+
+        executor.shutdown()
+        spin_thread.join(timeout=2.0)
+        executor.remove_node(node)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

@@ -179,3 +179,51 @@ def test_gate_skipped_when_no_amcl():
     r = judge_point(frames(10, x=4.20), EXPECTED, frame_count=10, tolerance_m=0.30)
     gated = apply_localization_gate(r, cov_xy=None, cov_yaw=None)
     assert gated.status == STATUS_DISPLACED
+
+
+# ------------------------------------------------- yaml 로딩 회귀시험
+# "waypoints:" 키만 있고 항목이 없는 파일에서 .get('waypoints', []) 가
+# 기본값이 아니라 None 을 돌려주어 TypeError 로 죽던 버그.
+
+import os  # noqa: E402
+import tempfile  # noqa: E402
+
+from ninjatt_mission.point_registry import load_registry  # noqa: E402
+
+
+def _write(tmpdir, name, text):
+    path = os.path.join(tmpdir, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def test_load_registry_handles_empty_sections():
+    with tempfile.TemporaryDirectory() as d:
+        wp = _write(d, 'waypoints.yaml', '# 주석만 있고 항목 없음\n\nwaypoints:\n')
+        ip = _write(d, 'points.yaml', 'inspection_points:\n')
+        tr = _write(d, 'traj.yaml', 'trajectories:\n')
+        reg = load_registry(wp, ip, tr)
+        assert reg.waypoints == {}
+        assert reg.points == {}
+        assert reg.trajectories == {}
+
+
+def test_load_registry_handles_completely_empty_file():
+    with tempfile.TemporaryDirectory() as d:
+        wp = _write(d, 'waypoints.yaml', '')
+        ip = _write(d, 'points.yaml', '')
+        tr = _write(d, 'traj.yaml', '')
+        reg = load_registry(wp, ip, tr)
+        assert reg.waypoints == {}
+
+
+def test_load_registry_reads_normal_file():
+    with tempfile.TemporaryDirectory() as d:
+        wp = _write(d, 'waypoints.yaml',
+                    'waypoints:\n  - {name: "A", x: 1.0, y: 2.0, yaw: 0.5}\n')
+        ip = _write(d, 'points.yaml', 'inspection_points:\n')
+        tr = _write(d, 'traj.yaml', 'trajectories:\n  t1:\n    sequence: [A]\n')
+        reg = load_registry(wp, ip, tr)
+        assert reg.waypoints['A'].x == 1.0
+        assert reg.trajectory('t1') == ['A']

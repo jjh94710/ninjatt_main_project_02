@@ -94,13 +94,13 @@ def load_registry(waypoints_path: str, points_path: str,
                   trajectories_path: str) -> Registry:
     reg = Registry()
 
-    for item in _load_yaml(waypoints_path).get('waypoints', []):
+    for item in (_load_yaml(waypoints_path).get('waypoints') or []):
         wp = Waypoint(name=str(item['name']), x=float(item['x']), y=float(item['y']),
                       yaw=float(item.get('yaw', 0.0)),
                       description=str(item.get('description', '')))
         reg.waypoints[wp.name] = wp
 
-    for item in _load_yaml(points_path).get('inspection_points', []):
+    for item in (_load_yaml(points_path).get('inspection_points') or []):
         exp = item.get('expected_object', {})
         ip = InspectionPoint(
             point_id=str(item['id']),
