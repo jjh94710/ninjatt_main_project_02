@@ -1,0 +1,13 @@
+image: ninjatt_raw.pgm
+mode: trinary
+resolution: 0.05
+origin: [-36.60, -20.30, 0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
+
+# SLAM 원본. 이 pgm 은 편집하지 않는다 (필수 요건: 원본/서비스용 구분 관리).
+# 주행에는 ninjatt_service 를 쓴다. 이 파일은 편집 전후 비교용 근거자료다.
+#
+# free_thresh 만 원본 map_merged.yaml 의 0.25 에서 표준값 0.196 으로 고쳤다.
+# 0.25 는 회색(205)을 FREE 로 뒤집는 잘못된 값이라 지도 내용과 무관하게 오류다.

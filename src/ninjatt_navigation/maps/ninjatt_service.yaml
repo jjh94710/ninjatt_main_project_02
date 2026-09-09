@@ -1,0 +1,13 @@
+image: ninjatt_service.pgm
+mode: trinary
+resolution: 0.05
+origin: [-36.60, -20.30, 0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
+
+# free_thresh 는 0.196 이어야 한다.
+#   회색 205 -> occ = (255-205)/255 = 0.19608
+#   0.196 이면 0.19608 > 0.196 이므로 UNKNOWN 으로 남는다   (정상)
+#   0.25  이면 0.19608 < 0.25  이므로 FREE 로 해석된다      (건물 밖 전체가 주행 가능해짐)
+# ROS 표준값 0.196 은 회색 205 가 딱 UNKNOWN 에 걸리도록 맞춰진 숫자다.
