@@ -1,15 +1,65 @@
-# colcon 산출물
+# ROS2 colcon build results
 build/
 install/
 log/
+Log/
 
-# python
-__pycache__/
-*.pyc
+# NOTE: 'src/' 를 여기에 넣으면 안 된다.
+#   src/ 아래에 새로 만드는 패키지가 전부 git 에 보이지 않게 되어
+#   팀원이 만든 패키지가 조용히 커밋에서 빠진다.
+#   빌드 산출물은 위의 build/ install/ log/ 로 이미 걸러진다.
+
+# Large & Sensitive Files
+./src/OrbbecSDK_ROS2/.git/objects/pack/pack-6ee957e45da8e9d177c974b020f0a6deb776d1d3.pack
 
 # 학습 모델 (용량이 커서 저장소에 넣지 않는다. 배포는 별도 공유)
 *.pt
 *.engine
 
-# 데이터셋 원본
+# 데이터셋 원본 / 시험 산출물
 ninjatt_dataset/
+ninjatt_reports/
+
+# Python generated files
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+*.pyc
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+
+# VS Code and IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# Secret and environment files
+.env
+.env.*
+*.key
+*.pem
+
+# ROS bag files
+bags/
+rosbag/
+*.bag
+*.db3
+*.mcap
+
+# Video and large recording files
+*.mp4
+*.avi
+*.mov
