@@ -67,6 +67,14 @@ class InspectorNode(Node):
         self.declare_parameter('min_frames', 6)
         self.declare_parameter('min_confidence', 0.45)
 
+        # 클래스 이름은 데이터셋/모델에 맞춰 설정에서 바꾼다.
+        # 다른 팀원이 학습한 모델(fire_extinguisher_case 등)을 쓰게 될 수도 있어
+        # 코드가 아니라 config 에서 갈아끼울 수 있어야 한다.
+        self.declare_parameter('class_extinguisher', 'fire_extinguisher')
+        self.declare_parameter('class_stand', 'extinguisher_stand')
+        self.declare_parameter('class_sign', 'extinguisher_sign')
+        self.declare_parameter('class_obstacle', 'obstacle_box')
+
         # localization 게이트 (긴 직선 복도에서 AMCL 이 축 방향으로 미끄러지는 것 방어)
         self.declare_parameter('localization_gate', True)
         self.declare_parameter('amcl_pose_topic', '/amcl_pose')
@@ -85,7 +93,11 @@ class InspectorNode(Node):
             blockage_radius_m=float(g('blockage_radius_m').value),
             min_detect_ratio=float(g('min_detect_ratio').value),
             min_frames=int(g('min_frames').value),
-            min_confidence=float(g('min_confidence').value))
+            min_confidence=float(g('min_confidence').value),
+            class_extinguisher=str(g('class_extinguisher').value),
+            class_stand=str(g('class_stand').value),
+            class_sign=str(g('class_sign').value),
+            class_obstacle=str(g('class_obstacle').value))
 
         self._loc_gate = bool(g('localization_gate').value)
         self._max_cov_xy = float(g('max_cov_xy').value)

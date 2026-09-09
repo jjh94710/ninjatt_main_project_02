@@ -22,8 +22,7 @@ import random
 import shutil
 from collections import defaultdict
 
-CLASS_NAMES = ['fire_extinguisher', 'extinguisher_sign', 'extinguisher_stand',
-               'obstacle_box']
+CLASS_NAMES = ['fire_extinguisher', 'extinguisher_stand', 'extinguisher_sign']
 
 
 def find_label(raw_dir: str, rel_image: str) -> str | None:

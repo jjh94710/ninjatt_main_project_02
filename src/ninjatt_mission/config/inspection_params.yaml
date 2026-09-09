@@ -14,6 +14,14 @@ inspector:
     min_frames: 6               # 관측 프레임이 이보다 적으면 UNCERTAIN
     min_confidence: 0.45
 
+    # --- 클래스 이름 (데이터셋/모델에 맞춰 바꿀 것) ---
+    # 조원이 촬영한 사진 기준 3클래스. 적치물(obstacle_box)은 데이터가 없어 사실상 미사용.
+    # 다른 팀원 모델을 쓰게 되면 여기만 바꾸면 된다 (예: fire_extinguisher_case).
+    class_extinguisher: "fire_extinguisher"
+    class_stand: "extinguisher_stand"
+    class_sign: "extinguisher_sign"
+    class_obstacle: "obstacle_box"
+
     # --- localization 게이트 ---
     # 이 건물은 남북 약 80 m 의 평행 직선 복도다. 복도 한복판에서는 라이다에 계속
     # 같은 그림이 보여 AMCL 이 복도 축 방향으로 미끄러진다.
