@@ -35,12 +35,35 @@ def find_label(raw_dir: str, rel_image: str) -> str | None:
     return None
 
 
+IMG_EXT = ('.jpg', '.jpeg', '.png', '.bmp')
+
+
 def read_manifest(raw_dir: str):
+    """manifest.csv 를 읽는다. 없으면 이미지 파일을 직접 훑는다.
+
+    dataset_capture 로 찍은 것은 manifest 에 지점 정보가 들어 있어
+    '지점 단위' 분할이 가능하다.
+    조원이 따로 촬영한 사진처럼 manifest 가 없는 경우에는 지점을 알 수 없어
+    무작위 분할로 떨어진다. 이 경우 val 점수가 실제보다 높게 나올 수 있다
+    (같은 자리에서 연속 촬영한 프레임이 train 과 val 에 섞이므로).
+    """
     path = os.path.join(raw_dir, 'manifest.csv')
-    if not os.path.exists(path):
-        raise SystemExit('manifest.csv 없음: %s\ndataset_capture 로 먼저 촬영할 것.' % path)
-    with open(path, encoding='utf-8') as f:
-        return list(csv.DictReader(f))
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            return list(csv.DictReader(f)), True
+
+    rows = []
+    for dirpath, _dirs, files in os.walk(raw_dir):
+        for name in sorted(files):
+            if not name.lower().endswith(IMG_EXT):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, name), raw_dir)
+            group = os.path.dirname(rel) or 'root'
+            rows.append({'file': rel, 'tag': group, 'point': group, 'state': group})
+
+    if not rows:
+        raise SystemExit('이미지를 찾지 못했다: %s' % raw_dir)
+    return rows, False
 
 
 def main() -> None:
@@ -51,7 +74,7 @@ def main() -> None:
     ap.add_argument('--seed', type=int, default=42)
     args = ap.parse_args()
 
-    rows = read_manifest(args.raw)
+    rows, has_manifest = read_manifest(args.raw)
     by_point = defaultdict(list)
     for r in rows:
         by_point[r.get('point') or 'unknown'].append(r)
@@ -59,12 +82,23 @@ def main() -> None:
     points = sorted(p for p in by_point if not p.startswith('negative'))
     negatives = [p for p in by_point if p.startswith('negative')]
 
-    random.Random(args.seed).shuffle(points)
-    n_val = max(1, round(len(points) * args.val_ratio)) if len(points) > 1 else 0
-    val_points = set(points[:n_val])
+    # 지점이 3개 미만이면 지점 단위로 나눌 수 없다.
+    # (예: 폴더가 정상/비정상 둘뿐이면 val 이 한쪽 클래스로만 채워진다)
+    random_split = not has_manifest or len(points) < 3
+    val_points = set()
 
-    print('지점 %d 개 -> train %d / val %d' % (len(points), len(points) - n_val, n_val))
-    print('  val 지점: %s' % (', '.join(sorted(val_points)) or '없음'))
+    if random_split:
+        print('무작위 분할로 진행한다 (지점 %d 개).' % len(points))
+        print('  주의: 같은 자리에서 연속 촬영한 프레임이 train 과 val 에 섞이면')
+        print('        val 점수가 실제보다 높게 나온다. mAP 를 그대로 믿지 말 것.')
+        print('        실제 성능은 로봇에서 inspect_point 의 검출률로 확인한다.')
+    else:
+        random.Random(args.seed).shuffle(points)
+        n_val = max(1, round(len(points) * args.val_ratio))
+        val_points = set(points[:n_val])
+        print('지점 %d 개 -> train %d / val %d' % (len(points), len(points) - n_val, n_val))
+        print('  val 지점: %s' % (', '.join(sorted(val_points)) or '없음'))
+
     if negatives:
         print('  negative 태그 %d 개는 비율대로 나눈다' % len(negatives))
 
@@ -84,7 +118,7 @@ def main() -> None:
             if not os.path.exists(src_img):
                 continue
 
-            if point.startswith('negative'):
+            if random_split or point.startswith('negative'):
                 split = 'val' if rng.random() < args.val_ratio else 'train'
             else:
                 split = 'val' if point in val_points else 'train'
