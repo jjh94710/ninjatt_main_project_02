@@ -58,7 +58,18 @@
 
 ## 빌드
 
-    cd ~/ninjatt_ws
+평소에는 우리 패키지만 빌드한다. 벤더 패키지 300여 개를 매번 다시 빌드할 이유가 없다.
+
+    cd ~/wego_ws
+    colcon build --symlink-install --packages-select-regex '^ninjatt_'
+    source install/setup.bash
+
+전체 빌드가 필요한 경우
+  * 워크스페이스를 처음 세팅할 때
+  * 벤더 패키지를 새로 받았거나 바뀌었을 때
+  * install/ 을 지웠을 때
+
+    cd ~/wego_ws
     rosdep install --from-paths src --ignore-src -r -y
     colcon build --symlink-install
     source install/setup.bash
