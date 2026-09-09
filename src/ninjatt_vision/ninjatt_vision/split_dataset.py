@@ -72,6 +72,10 @@ def main() -> None:
     ap.add_argument('--out', default=os.path.expanduser('~/ninjatt_dataset/yolo'))
     ap.add_argument('--val-ratio', type=float, default=0.2)
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--require-label', action='store_true',
+                    help='라벨(.txt)이 있는 이미지만 사용한다. 라벨링 도중인 폴더에 필수. '
+                         '라벨 없는 이미지를 넣으면 YOLO 가 그것을 배경으로 학습해 '
+                         '"여기엔 대상이 없다" 를 잘못 배운다.')
     args = ap.parse_args()
 
     rows, has_manifest = read_manifest(args.raw)
@@ -107,6 +111,7 @@ def main() -> None:
             os.makedirs(os.path.join(args.out, split, sub), exist_ok=True)
 
     counts = {'train': 0, 'val': 0}
+    skipped_no_label = 0
     unlabeled = {'train': 0, 'val': 0}
     class_hist = {'train': defaultdict(int), 'val': defaultdict(int)}
     rng = random.Random(args.seed)
@@ -118,6 +123,13 @@ def main() -> None:
             if not os.path.exists(src_img):
                 continue
 
+            # 라벨 검사는 이미지 복사보다 먼저 해야 한다.
+            # 복사 뒤에 걸러내면 라벨 없는 이미지만 남아 YOLO 가 배경으로 학습한다.
+            label = find_label(args.raw, rel)
+            if args.require_label and label is None:
+                skipped_no_label += 1
+                continue
+
             if random_split or point.startswith('negative'):
                 split = 'val' if rng.random() < args.val_ratio else 'train'
             else:
@@ -126,7 +138,6 @@ def main() -> None:
             flat = rel.replace(os.sep, '_').replace('/', '_')
             shutil.copy2(src_img, os.path.join(args.out, split, 'images', flat))
 
-            label = find_label(args.raw, rel)
             dst_label = os.path.join(args.out, split, 'labels',
                                      os.path.splitext(flat)[0] + '.txt')
             if label:
@@ -164,7 +175,7 @@ def main() -> None:
             print('\n경고: "%s" 가 val 에 하나도 없다. --seed 를 바꿔 다시 나눌 것.' % name)
 
     print('\ndata.yaml: %s' % data_yaml)
-    print('학습 (PC 나 Colab 에서. Jetson 에서 학습하지 말 것):')
+    print('학습:')
     print('  yolo detect train model=yolo11n.pt data=%s epochs=120 imgsz=640 '
           'batch=16 patience=30' % data_yaml)
 
