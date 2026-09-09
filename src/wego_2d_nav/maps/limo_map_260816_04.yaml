@@ -1,0 +1,7 @@
+image: limo_map_260816_04.pgm
+mode: trinary
+resolution: 0.05
+origin: [-39.8, -20.3, 0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.25
