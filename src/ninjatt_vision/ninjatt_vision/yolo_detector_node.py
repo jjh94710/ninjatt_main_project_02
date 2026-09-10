@@ -279,6 +279,11 @@ class YoloDetectorNode(Node):
                 label = '%s %.2f %.2fm map(%.2f,%.2f)' % (
                     det.class_name, det.confidence, det.depth_m,
                     det.position_map.x, det.position_map.y)
+            elif det.depth_m > 0.0:
+                # depth 는 읽혔는데 map 좌표가 없다 = TF 실패.
+                # 대개 Nav2/AMCL 이 안 떠서 map 프레임 자체가 없는 경우다.
+                label = '%s %.2f %.2fm NO-TF' % (
+                    det.class_name, det.confidence, det.depth_m)
             else:
                 label = '%s %.2f NO-DEPTH' % (det.class_name, det.confidence)
             cv2.putText(img, label, (det.bbox_x, max(14, det.bbox_y - 6)),
