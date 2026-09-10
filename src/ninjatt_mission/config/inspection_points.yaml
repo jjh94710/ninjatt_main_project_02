@@ -21,18 +21,18 @@ inspection_points:
     waypoint: "fe_1"
 
     # 표지판 기준 수평 거리. 소화기가 표지판 바로 아래면 0 에 가깝다.
-    expected_sign_offset_m: null    # TODO 티칭으로 채울 것
+    expected_sign_offset_m: null    # 이 지점은 표지판이 없다 -> 상대측정 불가, 절대좌표로만 판정
     tolerance_rel_m: 0.30
 
-    # 표지판이 안 보일 때의 대비책
-    expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO
+    # 티칭 측정값 (2026-09-10 / stddev 0.0008 m / 샘플 8)
+    expected_object: {x: -5.3581, y: -1.5523, z: 0.0202}
     tolerance_m: 0.30
 
     class_name: "fire_extinguisher"
-    observe_duration_s: 3.0
+    observe_duration_s: 5.0     # 검출 1.6 Hz 기준 8프레임. min_frames 6 을 넘기려면 5.0 이 필요하다
     check_blockage: true
     enabled: true
-    note: "바닥 설치형"
+    note: "바닥 설치형, 표지판 없음"
 
   - id: "fe_2"
     name: "2번 소화기"
@@ -41,7 +41,7 @@ inspection_points:
     tolerance_rel_m: 0.30
     expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO
     tolerance_m: 0.30
-    observe_duration_s: 3.0
+    observe_duration_s: 5.0
     enabled: true
 
   - id: "fe_3"
@@ -51,7 +51,7 @@ inspection_points:
     tolerance_rel_m: 0.30
     expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO
     tolerance_m: 0.30
-    observe_duration_s: 3.0
+    observe_duration_s: 5.0
     enabled: true
 
   - id: "fe_4"
@@ -61,7 +61,7 @@ inspection_points:
     tolerance_rel_m: 0.30
     expected_object: {x: 0.0, y: 0.0, z: 0.20}   # TODO
     tolerance_m: 0.30
-    observe_duration_s: 3.0
+    observe_duration_s: 5.0
     enabled: true
 
   # TODO: fe_5 ~ fe_10 을 같은 형식으로 추가할 것.
