@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import threading
+import tempfile
 
 import rclpy
 from rclpy.node import Node
@@ -78,10 +79,57 @@ class AudioNode(Node):
                 subprocess.run(['aplay', '-q', wav], timeout=15, check=False)
                 return
 
+            # if self._tts and self._has_espeak:
+            #     phrase = DEFAULT_PHRASES.get(key, key)
+            #     subprocess.run(['espeak-ng', '-v', self._voice, '-s', str(self._speed),
+            #                     phrase], timeout=15, check=False)
+            #     return
+            #code edit
             if self._tts and self._has_espeak:
                 phrase = DEFAULT_PHRASES.get(key, key)
-                subprocess.run(['espeak-ng', '-v', self._voice, '-s', str(self._speed),
-                                phrase], timeout=15, check=False)
+
+                with tempfile.NamedTemporaryFile(
+                    suffix='.wav',
+                    delete=False
+                ) as temp_file:
+                    tts_wav_path = temp_file.name
+
+                try:
+                    # espeak-ng는 음성을 직접 출력하지 않고,
+                    # 임시 WAV 파일을 생성한다.
+                    subprocess.run(
+                        [
+                            'espeak-ng',
+                            '-v',
+                            self._voice,
+                            '-s',
+                            str(self._speed),
+                            '-w',
+                            tts_wav_path,
+                            phrase
+                        ],
+                        timeout=15,
+                        check=True
+                    )
+
+                    # LIMO 모니터 내장 스피커:
+                    # Jetson HDMI card 1 / device 3
+                    subprocess.run(
+                        [
+                            'aplay',
+                            '-D',
+                            'plughw:1,3',
+                            '-q',
+                            tts_wav_path
+                        ],
+                        timeout=15,
+                        check=True
+                    )
+
+                finally:
+                    if os.path.exists(tts_wav_path):
+                        os.remove(tts_wav_path)
+
                 return
 
             self.get_logger().warn('재생할 수단이 없다: %s' % key)
