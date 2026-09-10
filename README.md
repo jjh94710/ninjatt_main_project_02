@@ -2,18 +2,50 @@
 
 건물 내 지정 위치의 소화기가 **제자리에 있는지** 자율 순찰하며 점검하는 로봇.
 
-핵심은 "소화기가 보인다"가 아니라 **"등록된 기준 map 좌표에서 얼마나 벗어났는가"** 를
-재는 것이다. YOLO bounding box -> depth 중앙값 -> 핀홀 역투영 -> TF(map) 변환 -> 좌표 비교.
+핵심은 "소화기가 보인다"가 아니라 **"기준 위치에서 얼마나 벗어났는가"** 를 재는 것이다.
+bounding box 유무만 보면 화면에 보인다는 것밖에 말하지 못하고, 몇 cm 벗어났는지도
+사라진 것인지 옮겨진 것인지도 구분할 수 없다.
+
+## 판정 방식 (2단계)
+
+    YOLO bbox -> bbox 중앙 30% depth 중앙값 -> 핀홀 역투영 (카메라 3D 좌표)
+      |
+      +-- 1순위  표지판 기준 상대측정
+      |          벽에 고정된 표지판과 소화기의 수평 거리를 같은 프레임의
+      |          카메라 좌표에서 잰다. 로봇이 어디에 어떤 방향으로 서 있든
+      |          값이 변하지 않으므로 AMCL 오차가 판정에 들어오지 않는다.
+      |
+      +-- 2순위  절대 map 좌표
+                 TF 로 map 변환 후 등록된 기준 좌표와 XY 거리 비교.
+                 표지판이 안 보일 때만 쓴다. AMCL 정확도에 의존한다.
+
+### 왜 상대측정이 1순위인가
+
+이 건물은 남북 약 80 m 의 평행 직선 복도다. 복도 한복판에서는 라이다에 20 m 내내
+같은 그림이 보여 AMCL 이 복도 축 방향으로 미끄러진다. 실측 공분산이
+std 0.2~0.4 m (최악 0.93 m) 로, 판정 허용오차 0.30 m 를 위치추정 오차가 거의 다 먹는다.
+
+표지판은 벽에 고정되어 움직이지 않는다. 소화기와 표지판을 같은 프레임에서 재면
+로봇이 2.8 m 밀려 있어도 두 물체 사이 거리는 그대로다.
+단위시험 `test_relative_is_immune_to_robot_pose` 가 이것을 검증한다.
+
+기하 주의: 3D 거리를 쓰면 안 된다. 표지판은 벽 위쪽, 소화기는 바닥이라
+세로 성분이 커서 수평 이탈이 묻힌다.
+
+    정상        3D 1.20 m  /  수평 0.0 m
+    0.8 m 이탈  3D 1.44 m  /  수평 0.8 m   <- 수평만 봐야 이탈이 드러난다
+
+카메라 optical frame 의 x-z 평면(수평)만 쓴다. 로봇이 회전해도 크기는 보존된다.
 
 ## 판정 상태
 
 | 상태 | 의미 | 로봇 행동 |
 |---|---|---|
-| `OK` | 기준 좌표 허용오차(기본 0.30 m) 이내 | 짧은 확인음 |
+| `OK` | 기준 위치에서 허용오차(기본 0.30 m) 이내 | 짧은 확인음 |
 | `DISPLACED` | 검출됐으나 기준에서 이탈 | 음성 경고 + 사진 저장 + 기록 |
 | `MISSING` | 소화기 미검출 (거치대/표지판만 존재) | 음성 경고 + 사진 저장 + 기록 |
 | `BLOCKED` | 기준 위치 앞이 적치물로 막힘 | 음성 경고 + 사진 저장 + 기록 |
-| `UNCERTAIN` | depth 무효 / 관측 프레임 부족 / **localization 불량** | 순찰 끝에 **자동 재방문** |
+| `UNCERTAIN` | depth 무효 / 관측 프레임 부족 / localization 불량(2순위 판정 시) | 순찰 끝에 **자동 재방문** |
 | `SKIPPED` | Nav2 도달 실패 | 기록 후 다음 지점 계속 |
 
 ## 패키지 구조
@@ -115,15 +147,28 @@ localization 이 불안정하면 경고하고 1회 거부한다 (오차를 그�
 
 지도를 다시 만들면 좌표계가 바뀐다. 그때는 이 절차를 통째로 다시 돌리면 된다.
 
-## 기준 좌표 티칭 (추측 숫자 금지)
+## 기준값 티칭 (추측 숫자 금지)
+
+한 번의 티칭으로 두 값을 동시에 잰다.
 
     ros2 launch ninjatt_mission mission.launch.py enable_teacher:=true
     # 정상 상태 소화기 앞에 로봇을 세운 뒤
     ros2 service call /ninjatt/teach_point ninjatt_interfaces/srv/TeachPoint \
-        "{point_id: 'FE-01', observe_duration_s: 5.0, append_to_file: true}"
-    # -> ~/ninjatt_taught_points.yaml 의 값을
-    #    src/ninjatt_mission/config/inspection_points.yaml 로 옮긴다
-    # stddev_m 이 0.05 를 넘으면 자세를 고쳐 재티칭할 것
+        "{point_id: 'fe_1', observe_duration_s: 5.0, append_to_file: true}"
+
+출력 예:
+
+    GOOD  절대 x=-4.21 y=-1.48 z=0.20 stddev=0.021 m samples=47
+          |  표지판 기준 수평 0.0834 m (짝지어진 프레임 44, stddev 0.0121 m)
+
+`~/ninjatt_taught_points.yaml` 의 값을 `config/inspection_points.yaml` 로 옮긴다.
+
+  * `expected_sign_offset_m` — 1순위 판정 기준. 소화기가 표지판 바로 아래면 0 에 가깝다
+  * `expected_object` — 2순위 판정용 절대 map 좌표
+
+두 stddev 모두 **0.05 m 이하**여야 한다. 넘으면 로봇을 더 정면으로/가깝게 세우고 재티칭한다.
+
+`expected_sign_offset_m` 이 `null` 이면 상대측정을 건너뛰고 절대좌표로만 판정한다.
 
 ## 단위시험 (로봇 없이 PC 에서)
 
@@ -138,13 +183,25 @@ localization 이 불안정하면 경고하고 1회 거부한다 (오차를 그�
 순찰 종료 시 `~/ninjatt_reports/` 에 json / csv / html 로 저장된다.
 Wi-Fi 와 무관하게 Jetson 로컬에 항상 남는다.
 
-## 남은 TODO
+## 진행 상황
 
-- [ ] `config/waypoints.yaml` 좌표 20개 실측 입력 (waypoint_recorder 사용)
-- [ ] `config/inspection_points.yaml` 기준 좌표 티칭으로 채우기
-- [ ] `config/nav2_params.yaml` 생성 및 실측 튜닝 (config/nav2_params.README.md 참고)
-- [ ] `max_cov_xy` / `max_cov_yaw` 실측 후 조정 (긴 복도에서 실제 공분산을 재고 정할 것)
-- [ ] YOLO 데이터셋 촬영/라벨링 -> `ninjatt_vision/models/` 에 모델 배치
-- [ ] 카메라 토픽 이름 실기 확인 후 `vision_params.yaml` 수정
+완료
+
+- [x] 패키지 골격 / 인터페이스 정의
+- [x] 지도 SLAM + GIMP 편집 (`ninjatt_raw` / `ninjatt_service` 구분 관리)
+- [x] 벤더 패키지를 의존성으로 쓰는 구조로 이관 (벤더 파일 무수정)
+- [x] YOLO 데이터셋 173장 라벨링 (3클래스) 및 학습
+- [x] 실기 검출 확인 (소화기 0.90 / 받침대 0.89)
+- [x] 표지판 기준 상대측정 판정 (AMCL 오차 우회)
+- [x] waypoint 4개 기록 (`fe_1` ~ `fe_4`)
+
+남은 것
+
+- [ ] `config/waypoints.yaml` 20개까지 채우기 (현재 4개, waypoint_recorder 사용)
+- [ ] `config/inspection_points.yaml` 티칭으로 기준값 채우기 (현재 전부 null)
+- [ ] `config/nav2_params.yaml` 실측 튜닝 (`xy_goal_tolerance` 를 T-003 3 cm 기준으로)
+- [ ] `max_cov_xy` / `max_cov_yaw` 실측 후 조정
+- [ ] TensorRT 변환 (`yolo export format=engine`, 반드시 Jetson 위에서)
 - [ ] `bringup.launch.py` 의 limo_bringup include 활성화
 - [ ] systemd 경로/사용자명 실기 확인
+- [ ] 반복시험 (T-002 / T-003 / T-009 / T-010 / T-014)
