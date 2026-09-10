@@ -18,8 +18,8 @@ def generate_launch_description():
             default_value=PathJoinSubstitution([pkg, 'config', 'vision_params.yaml'])),
         DeclareLaunchArgument(
             'model_path',
-            default_value=PathJoinSubstitution([pkg, 'models', 'ninjatt_yolo11n.pt']),
-            description='.pt 또는 TensorRT .engine 경로'),
+            default_value=PathJoinSubstitution([pkg, 'models', 'ninjatt_yolo11n.engine']),
+            description='기본값은 Jetson 용 TensorRT .engine. PC 시험은 model_path 로 .pt 를 지정한다'),
         DeclareLaunchArgument('start_enabled', default_value='false'),
 
         Node(
