@@ -27,20 +27,31 @@ from std_srvs.srv import SetBool
 from ninjatt_interfaces.msg import DetectionArray
 from ninjatt_interfaces.srv import TeachPoint
 
-from ninjatt_mission.inspection_judge import Sample, teach_position
+from ninjatt_mission.inspection_judge import (
+    JudgeParams, Sample, teach_position, teach_relative,
+)
 
 TEMPLATE = """  - id: "%s"
     name: "TODO 위치 이름"
     waypoint: "TODO_WAYPOINT"
+
+    # 표지판 기준 수평 거리 [m]. 판정의 1순위.
+    # 벽에 고정된 표지판을 기준으로 재므로 AMCL 오차가 들어오지 않는다.
+    expected_sign_offset_m: %s
+    tolerance_rel_m: 0.30
+
+    # 절대 map 좌표. 표지판이 안 보일 때의 2순위 판정용.
     expected_object:
       x: %.4f
       y: %.4f
       z: %.4f
     tolerance_m: 0.30
+
     class_name: "fire_extinguisher"
     observe_duration_s: 3.0
     check_blockage: true
-    # 티칭 산포 stddev = %.4f m / 샘플 %d 개 / %s
+    # 절대좌표 산포 stddev = %.4f m / 샘플 %d 개 / %s
+    # 상대측정 산포 stddev = %s
 """
 
 
@@ -86,7 +97,9 @@ class PointTeacher(Node):
                     class_name=d.class_name, confidence=float(d.confidence),
                     has_position=bool(d.has_position),
                     x=float(d.position_map.x), y=float(d.position_map.y),
-                    z=float(d.position_map.z), frame_index=idx))
+                    z=float(d.position_map.z), frame_index=idx,
+                    cx=float(d.position_camera.x), cy=float(d.position_camera.y),
+                    cz=float(d.position_camera.z)))
 
     def _set_vision(self, enabled: bool) -> None:
         if not self._vision_cli.wait_for_service(timeout_sec=2.0):
@@ -118,6 +131,12 @@ class PointTeacher(Node):
         self._set_vision(False)
 
         pos, stddev, count = teach_position(samples, class_name, self._min_conf)
+
+        # 표지판 기준 상대 오프셋도 함께 잰다. 판정의 1순위가 이 값이다.
+        prm = JudgeParams(class_extinguisher=class_name,
+                          min_confidence=self._min_conf)
+        rel, rel_std, rel_count = teach_relative(samples, prm)
+
         res.output_path = self._output
         res.sample_count = count
         res.stddev_m = float(stddev)
@@ -132,8 +151,20 @@ class PointTeacher(Node):
         res.success = True
         res.position_map.x, res.position_map.y, res.position_map.z = pos
         quality = 'GOOD' if stddev <= 0.05 else 'RETEACH 권장 (산포 큼)'
-        res.message = ('%s x=%.3f y=%.3f z=%.3f stddev=%.3f m samples=%d'
-                       % (quality, pos[0], pos[1], pos[2], stddev, count))
+
+        if rel is None:
+            rel_txt = 'null'
+            rel_note = '표지판 미검출 - 상대측정 불가. 절대좌표로만 판정한다.'
+        else:
+            rel_txt = '%.4f' % rel
+            rel_note = ('%.4f m (짝지어진 프레임 %d, stddev %.4f m)'
+                        % (rel, rel_count, rel_std))
+            if rel_std > 0.05:
+                rel_note += '  <- 산포가 크다. 자세를 고쳐 재티칭 권장'
+
+        res.message = ('%s  절대 x=%.3f y=%.3f z=%.3f stddev=%.3f m samples=%d'
+                       '  |  표지판 기준 수평 %s'
+                       % (quality, pos[0], pos[1], pos[2], stddev, count, rel_note))
         self.get_logger().info(res.message)
 
         if req.append_to_file:
@@ -141,8 +172,9 @@ class PointTeacher(Node):
             with open(self._output, 'a', encoding='utf-8') as f:
                 if new_file:
                     f.write('inspection_points:\n')
-                f.write(TEMPLATE % (req.point_id, pos[0], pos[1], pos[2],
-                                    stddev, count, quality))
+                f.write(TEMPLATE % (req.point_id, rel_txt,
+                                    pos[0], pos[1], pos[2],
+                                    stddev, count, quality, rel_note))
             self.get_logger().info('저장: %s (확인 후 config 로 옮길 것)' % self._output)
 
         return res

@@ -39,6 +39,10 @@ class InspectionPoint:
     waypoint: str
     expected: Tuple[float, float, float]
     tolerance_m: float = 0.30
+    # 표지판 기준 상대측정. 정상 상태에서 티칭으로 잰 수평 거리 [m].
+    # None 이면 상대측정을 쓰지 않고 절대 map 좌표로만 판정한다.
+    expected_sign_offset_m: Optional[float] = None
+    tolerance_rel_m: float = 0.30
     class_name: str = 'fire_extinguisher'
     observe_duration_s: float = 3.0
     check_blockage: bool = True
@@ -109,6 +113,10 @@ def load_registry(waypoints_path: str, points_path: str,
             expected=(float(exp.get('x', 0.0)), float(exp.get('y', 0.0)),
                       float(exp.get('z', 0.0))),
             tolerance_m=float(item.get('tolerance_m', 0.30)),
+            expected_sign_offset_m=(float(item['expected_sign_offset_m'])
+                                    if item.get('expected_sign_offset_m') is not None
+                                    else None),
+            tolerance_rel_m=float(item.get('tolerance_rel_m', 0.30)),
             class_name=str(item.get('class_name', 'fire_extinguisher')),
             observe_duration_s=float(item.get('observe_duration_s', 3.0)),
             check_blockage=bool(item.get('check_blockage', True)),

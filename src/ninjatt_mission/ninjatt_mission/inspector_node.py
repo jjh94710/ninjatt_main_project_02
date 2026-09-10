@@ -34,7 +34,8 @@ from ninjatt_interfaces.action import InspectPoint
 from ninjatt_interfaces.msg import DetectionArray, ExtinguisherStatus
 
 from ninjatt_mission.inspection_judge import (
-    JudgeParams, Sample, apply_localization_gate, judge_point,
+    STATUS_UNCERTAIN, JudgeParams, Sample, apply_localization_gate,
+    judge_point, judge_relative,
 )
 from ninjatt_mission.point_registry import load_registry
 
@@ -155,7 +156,9 @@ class InspectorNode(Node):
                     class_name=d.class_name, confidence=float(d.confidence),
                     has_position=bool(d.has_position),
                     x=float(d.position_map.x), y=float(d.position_map.y),
-                    z=float(d.position_map.z), frame_index=idx))
+                    z=float(d.position_map.z), frame_index=idx,
+                    cx=float(d.position_camera.x), cy=float(d.position_camera.y),
+                    cz=float(d.position_camera.z)))
 
     def _on_image(self, msg: Image) -> None:
         with self._lock:
@@ -269,21 +272,39 @@ class InspectorNode(Node):
 
         params = JudgeParams(**{**self._params.__dict__,
                                 'class_extinguisher': point.class_name})
-        judged = judge_point(samples, point.expected, frames,
-                             tolerance_m=point.tolerance_m, params=params)
+        # 1순위: 표지판 기준 상대측정.
+        #   표지판은 벽에 고정되어 움직이지 않으므로, 같은 프레임의 카메라 좌표에서
+        #   소화기와의 수평 거리를 재면 로봇이 어디에 있든 값이 변하지 않는다.
+        #   AMCL 오차가 판정에 아예 들어오지 않아 localization 게이트도 필요 없다.
+        judged = None
+        used_relative = False
+        if point.expected_sign_offset_m is not None:
+            rel = judge_relative(samples, point.expected_sign_offset_m, frames,
+                                 tolerance_m=point.tolerance_rel_m, params=params)
+            if rel.status != STATUS_UNCERTAIN:
+                judged = rel
+                used_relative = True
 
-        # localization 이 흔들린 구간에서 잰 좌표는 신뢰할 수 없다.
-        # 상태를 뒤집는 대신 UNCERTAIN 으로 보류하고, 순찰 끝에 재방문시킨다.
-        if self._loc_gate and not amcl_seen:
-            self.get_logger().warn(
-                'amcl_pose 미수신 - localization 게이트가 동작하지 않는다. '
-                'amcl_pose_topic 파라미터를 확인할 것.', throttle_duration_sec=60.0)
-        before = judged.status
-        judged = apply_localization_gate(judged, cov_xy, cov_yaw,
-                                         max_cov_xy=self._max_cov_xy,
-                                         max_cov_yaw=self._max_cov_yaw,
-                                         enabled=self._loc_gate)
-        gated = judged.status != before
+        # 2순위: 절대 map 좌표. 표지판이 안 보이거나 상대측정이 판단 못 한 경우.
+        if judged is None:
+            judged = judge_point(samples, point.expected, frames,
+                                 tolerance_m=point.tolerance_m, params=params)
+
+        gated = False
+        if not used_relative:
+            # 절대좌표 판정만 AMCL 오차를 떠안는다.
+            # 흔들린 구간에서 잰 값은 상태를 뒤집는 대신 UNCERTAIN 으로 보류하고,
+            # 순찰 끝에 재방문시킨다.
+            if self._loc_gate and not amcl_seen:
+                self.get_logger().warn(
+                    'amcl_pose 미수신 - localization 게이트가 동작하지 않는다. '
+                    'amcl_pose_topic 파라미터를 확인할 것.', throttle_duration_sec=60.0)
+            before = judged.status
+            judged = apply_localization_gate(judged, cov_xy, cov_yaw,
+                                             max_cov_xy=self._max_cov_xy,
+                                             max_cov_yaw=self._max_cov_yaw,
+                                             enabled=self._loc_gate)
+            gated = judged.status != before
 
         status = ExtinguisherStatus()
         status.header.stamp = self.get_clock().now().to_msg()

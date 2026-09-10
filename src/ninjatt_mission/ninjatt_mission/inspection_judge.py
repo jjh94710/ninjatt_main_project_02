@@ -65,6 +65,11 @@ class Sample:
     y: float = 0.0
     z: float = 0.0
     frame_index: int = 0
+    # 카메라 optical frame 좌표 (x=오른쪽, y=아래, z=정면).
+    # 상대측정은 이 값을 쓴다. map 좌표와 달리 AMCL 오차가 섞이지 않는다.
+    cx: float = 0.0
+    cy: float = 0.0
+    cz: float = 0.0
 
 
 @dataclass
@@ -273,3 +278,140 @@ def apply_localization_gate(result: JudgeResult,
     result.status_name = STATUS_NAMES[STATUS_UNCERTAIN]
     result.note = '%s -> 판정 보류. 원래 판정 %s (%s)' % (detail, original, result.note)
     return result
+
+
+# --------------------------------------------------------------------------
+# 상대측정 판정 (표지판 기준)
+#
+# 절대 map 좌표 판정은 AMCL 오차를 그대로 떠안는다.
+# 이 건물은 80 m 평행 복도라 복도 축 방향 공분산이 크고(std 0.2~0.4 m),
+# 판정 허용오차 0.30 m 를 위치추정 오차가 거의 다 먹어버린다.
+#
+# 표지판은 벽에 고정되어 절대 움직이지 않는다.
+# 소화기와 표지판을 "같은 프레임의 카메라 좌표"에서 재면
+# 로봇이 어디에 있든 그 사이 거리는 변하지 않는다. AMCL 이 아예 빠진다.
+#
+# 단, 3D 거리를 그냥 쓰면 안 된다. 표지판은 벽 위쪽, 소화기는 바닥이라
+# 세로 성분이 커서 수평 이탈이 묻힌다.
+#     정상       3D 1.20 m
+#     0.8 m 이탈 3D 1.44 m   <- 0.24 m 차이밖에 안 난다
+# 수평 성분만 보면 이탈이 그대로 드러난다.
+#     정상       수평 0.0 m
+#     0.8 m 이탈 수평 0.8 m
+# --------------------------------------------------------------------------
+
+def horizontal_offset(a: 'Sample', b: 'Sample') -> float:
+    """카메라 프레임에서 두 점의 수평 거리 (세로축 y 무시).
+
+    optical frame 은 x=오른쪽, y=아래, z=정면이므로 수평면은 x-z 다.
+
+    이 값이 로봇 자세와 무관한 이유:
+      로봇이 이동하면 두 점이 함께 이동하므로 차이는 그대로다.
+      로봇이 회전하면 x-z 평면에서 함께 회전하므로 크기는 그대로다.
+    """
+    return math.hypot(a.cx - b.cx, a.cz - b.cz)
+
+
+def _pair_by_frame(samples: Sequence[Sample], cls_a: str, cls_b: str,
+                   min_confidence: float):
+    """프레임마다 두 클래스를 하나씩 짝지어 수평 거리를 낸다.
+
+    좌표가 카메라 기준이므로 반드시 같은 프레임끼리 재야 한다.
+    한 프레임에 같은 클래스가 여럿이면 신뢰도가 가장 높은 것을 쓴다.
+    """
+    frames: dict = {}
+    for s in samples:
+        if not s.has_position or s.confidence < min_confidence:
+            continue
+        if s.class_name not in (cls_a, cls_b):
+            continue
+        slot = frames.setdefault(s.frame_index, {})
+        key = 'a' if s.class_name == cls_a else 'b'
+        if key not in slot or s.confidence > slot[key].confidence:
+            slot[key] = s
+
+    offsets = []
+    for slot in frames.values():
+        if 'a' in slot and 'b' in slot:
+            offsets.append(horizontal_offset(slot['a'], slot['b']))
+    return offsets
+
+
+def judge_relative(samples: Sequence[Sample],
+                   expected_offset_m: float,
+                   frame_count: int,
+                   tolerance_m: Optional[float] = None,
+                   params: Optional[JudgeParams] = None) -> JudgeResult:
+    """표지판을 기준으로 소화기의 수평 이탈을 판정한다.
+
+    expected_offset_m 은 정상 상태에서 티칭으로 측정한 값이다.
+    소화기가 표지판 바로 아래에 있으면 0 에 가깝다.
+    """
+    prm = params or JudgeParams()
+    tol = float(tolerance_m if tolerance_m is not None else prm.default_tolerance_m)
+
+    if frame_count < prm.min_frames:
+        return JudgeResult(status=STATUS_UNCERTAIN, frame_count=frame_count,
+                           note='관측 프레임 부족 (%d/%d)' % (frame_count, prm.min_frames))
+
+    usable = [s for s in samples if s.confidence >= prm.min_confidence]
+    ext_frames = len({s.frame_index for s in usable
+                      if s.class_name == prm.class_extinguisher})
+    sign_frames = len({s.frame_index for s in usable
+                       if s.class_name == prm.class_sign})
+
+    # 표지판이 안 보이면 이 방식으로는 판정할 수 없다 -> 호출자가 절대좌표로 넘어간다
+    if sign_frames / float(frame_count) < prm.min_detect_ratio:
+        return JudgeResult(status=STATUS_UNCERTAIN, frame_count=frame_count,
+                           note='표지판 미검출 - 상대측정 불가')
+
+    if ext_frames / float(frame_count) < prm.min_detect_ratio:
+        return JudgeResult(
+            status=STATUS_MISSING, frame_count=frame_count, detect_count=ext_frames,
+            note='표지판은 검출되나 소화기 없음 (검출률 %.0f%%)'
+                 % (100.0 * ext_frames / frame_count))
+
+    offsets = _pair_by_frame(usable, prm.class_extinguisher, prm.class_sign,
+                             prm.min_confidence)
+    if not offsets:
+        return JudgeResult(status=STATUS_UNCERTAIN, frame_count=frame_count,
+                           note='소화기와 표지판이 같은 프레임에 함께 잡히지 않음')
+
+    measured = _median(offsets)
+    deviation = abs(measured - expected_offset_m)
+    conf = sum(s.confidence for s in usable
+               if s.class_name == prm.class_extinguisher) / max(1, ext_frames)
+
+    common = dict(offset_m=deviation, confidence=conf, detect_count=ext_frames,
+                  frame_count=frame_count)
+
+    if deviation <= tol:
+        note = ('정상 [표지판 기준] 수평 %.2f m / 기준 %.2f m (차이 %.2f m, 허용 %.2f m)'
+                % (measured, expected_offset_m, deviation, tol))
+        return JudgeResult(status=STATUS_OK, note=note, **common)
+
+    note = ('위치 이탈 [표지판 기준] 수평 %.2f m / 기준 %.2f m (차이 %.2f m, 허용 %.2f m)'
+            % (measured, expected_offset_m, deviation, tol))
+    return JudgeResult(status=STATUS_DISPLACED, note=note, **common)
+
+
+def teach_relative(samples: Sequence[Sample],
+                   params: Optional[JudgeParams] = None):
+    """정상 상태에서 표지판-소화기 수평 거리의 기준값을 측정한다.
+
+    returns: (offset_m 또는 None, stddev_m, 짝지어진 프레임 수)
+    stddev 가 크면(예: 0.05 m 초과) 관측 자세가 나쁜 것이므로 재티칭한다.
+    """
+    prm = params or JudgeParams()
+    offsets = _pair_by_frame(samples, prm.class_extinguisher, prm.class_sign,
+                             prm.min_confidence)
+    if not offsets:
+        return None, 0.0, 0
+
+    med = _median(offsets)
+    if len(offsets) > 1:
+        var = sum((o - med) ** 2 for o in offsets) / len(offsets)
+        stddev = math.sqrt(var)
+    else:
+        stddev = 0.0
+    return med, stddev, len(offsets)
