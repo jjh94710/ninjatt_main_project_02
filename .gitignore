@@ -19,6 +19,13 @@ Log/
 *.pb
 *.tflite
 
+# 단, 제출용 배포 모델 두 개만 이름을 콕 집어 예외로 추적한다 (과제 산출물 목록에 명시된 항목).
+# 와일드카드로 열어두면 실험용 대용량 모델이 따라 들어오므로 정확한 파일명으로 한정한다.
+#   ninjatt_yolo11n.pt      학습 결과 원본. 다른 Jetson/JetPack 에서 재변환할 때 필요
+#   ninjatt_yolo11n.engine  현재 Jetson 용 TensorRT 엔진. 실행에 실제로 쓰이는 파일
+!src/ninjatt_vision/models/ninjatt_yolo11n.pt
+!src/ninjatt_vision/models/ninjatt_yolo11n.engine
+
 # 데이터셋 원본 / 시험 산출물
 ninjatt_dataset/
 ninjatt_reports/
