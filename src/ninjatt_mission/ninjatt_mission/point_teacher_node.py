@@ -141,12 +141,24 @@ class PointTeacher(Node):
         res.sample_count = count
         res.stddev_m = float(stddev)
 
-        if pos is None:
+        # 절대좌표는 TF(map 프레임)가 있어야 나온다. Nav2 를 안 띄웠거나
+        # AMCL 이 아직 수렴하지 않았으면 None 이다.
+        # 그렇더라도 상대측정 값이 나왔으면 티칭은 성공으로 본다.
+        # 상대측정은 TF 없이 되는 것이 존재 이유이고, 그것만으로 1순위 판정이 돌아간다.
+        if pos is None and rel is None:
             res.success = False
             res.message = ('유효 검출 없음 (샘플 %d). 조명/거리/모델 확인 필요.'
                            % len(samples))
             self.get_logger().warn(res.message)
             return res
+
+        if pos is None:
+            self.get_logger().warn(
+                '절대좌표를 못 구했다 (map 프레임 없음 - Nav2 미기동?). '
+                '표지판 기준 상대측정만 기록한다.')
+            pos = (0.0, 0.0, 0.0)
+            stddev = 0.0
+            count = 0
 
         res.success = True
         res.position_map.x, res.position_map.y, res.position_map.z = pos

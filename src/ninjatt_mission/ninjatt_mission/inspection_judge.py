@@ -321,7 +321,11 @@ def _pair_by_frame(samples: Sequence[Sample], cls_a: str, cls_b: str,
     """
     frames: dict = {}
     for s in samples:
-        if not s.has_position or s.confidence < min_confidence:
+        # has_position(TF 성공 여부)이 아니라 카메라 좌표 유효성으로 거른다.
+        # 상대측정은 TF 를 쓰지 않는 것이 존재 이유이므로, map 프레임이 없어도
+        # depth 만 읽혔으면 판정할 수 있어야 한다.
+        # cz 는 광축 방향 거리라 유효할 때만 0 보다 크다.
+        if s.cz <= 0.0 or s.confidence < min_confidence:
             continue
         if s.class_name not in (cls_a, cls_b):
             continue

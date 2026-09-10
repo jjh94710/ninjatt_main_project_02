@@ -329,3 +329,28 @@ def test_teach_relative_returns_median():
     assert count == 12
     assert offset == pytest.approx(0.42, abs=0.01)
     assert stddev < 1e-6
+
+
+def test_relative_works_without_tf():
+    """map 프레임이 없어도(has_position=False) 상대측정은 동작해야 한다.
+
+    Nav2 를 안 띄웠거나 AMCL 이 수렴 전이면 TF 변환이 실패해 has_position 이
+    False 로 온다. 상대측정은 카메라 좌표만 쓰므로 그때도 판정할 수 있어야 한다.
+    이것이 이 방식을 만든 이유다.
+    """
+    samples = scene(10, ext_cx=0.8)
+    for s in samples:
+        s.has_position = False      # TF 실패 상황
+    r = judge_relative(samples, expected_offset_m=0.0, frame_count=10,
+                       tolerance_m=0.30)
+    assert r.status == STATUS_DISPLACED
+    assert r.offset_m == pytest.approx(0.8, abs=0.01)
+
+
+def test_teach_relative_works_without_tf():
+    samples = scene(12, ext_cx=0.42)
+    for s in samples:
+        s.has_position = False
+    offset, _stddev, count = teach_relative(samples)
+    assert count == 12
+    assert offset == pytest.approx(0.42, abs=0.01)
