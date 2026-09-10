@@ -15,6 +15,9 @@ Log/
 # 학습 모델 (용량이 커서 저장소에 넣지 않는다. 배포는 별도 공유)
 *.pt
 *.engine
+*.h5
+*.pb
+*.tflite
 
 # 데이터셋 원본 / 시험 산출물
 ninjatt_dataset/
