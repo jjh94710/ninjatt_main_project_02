@@ -245,27 +245,42 @@ class YoloDetectorNode(Node):
 
     # ---------------------------------------------------------------- TF
     def _to_map(self, pt_cam, depth_msg: Image):
-        """optical frame 3D 점 -> map frame. 실패 시 None."""
-        ps = PointStamped()
-        ps.header.frame_id = depth_msg.header.frame_id
-        ps.header.stamp = depth_msg.header.stamp
-        ps.point.x, ps.point.y, ps.point.z = pt_cam
+        """optical frame 3D 점 -> map frame. 실패 시 None.
 
-        timeout = Duration(seconds=self._tf_timeout)
-        try:
-            return self._tf_buffer.transform(ps, self._map_frame, timeout=timeout).point
-        except Exception as exc:  # noqa: BLE001
-            # 취득 시각의 TF 가 없으면 최신 TF 로 1회 재시도한다.
-            # (점검 중에는 로봇이 정지 상태이므로 오차가 사실상 없다)
+        이 함수는 동기화 콜백 안에서, 검출 하나마다 호출된다.
+        여기서 블로킹하면 그 시간만큼 파이프라인 전체가 멈추고 들어오는 프레임이
+        통째로 버려진다. 실제로 AMCL 이 밀려 map TF 가 10초 이상 늦어졌을 때
+        검출당 0.5초씩 잡아먹어 발행 레이트가 1.7 Hz 까지 떨어진 적이 있다.
+
+        그래서 기다리지 않는다. can_transform 으로 즉시 가부만 확인하고,
+        안 되면 그 프레임은 map 좌표 없이 내보낸다 (has_position=False).
+        판정 쪽은 이미 좌표 없는 검출을 UNCERTAIN 으로 처리하게 돼 있다.
+        """
+        src = depth_msg.header.frame_id
+        no_wait = Duration(seconds=0.0)
+
+        # 1순위 취득 시각, 2순위 최신 TF.
+        # (점검 중에는 로봇이 정지 상태이므로 최신 TF 로 대체해도 오차가 없다)
+        for stamp in (depth_msg.header.stamp, Time().to_msg()):
             try:
-                ps.header.stamp = Time().to_msg()
-                return self._tf_buffer.transform(ps, self._map_frame, timeout=timeout).point
+                if not self._tf_buffer.can_transform(
+                        self._map_frame, src, Time.from_msg(stamp), no_wait):
+                    continue
+                ps = PointStamped()
+                ps.header.frame_id = src
+                ps.header.stamp = stamp
+                ps.point.x, ps.point.y, ps.point.z = pt_cam
+                # 위에서 이미 가능하다고 확인했으므로 이 호출은 즉시 반환한다.
+                return self._tf_buffer.transform(
+                    ps, self._map_frame, timeout=Duration(seconds=self._tf_timeout)).point
             except Exception:  # noqa: BLE001
-                self.get_logger().warn(
-                    'TF 변환 실패 (%s -> %s): %s'
-                    % (depth_msg.header.frame_id, self._map_frame, exc),
-                    throttle_duration_sec=3.0)
-                return None
+                continue
+
+        self.get_logger().warn(
+            'TF 변환 건너뜀 (%s -> %s): 사용 가능한 TF 가 없다. '
+            'AMCL 이 밀리는 중일 수 있다.' % (src, self._map_frame),
+            throttle_duration_sec=3.0)
+        return None
 
     # ------------------------------------------------------------- 디버그
     def _publish_debug_image(self, color, out: DetectionArray, header) -> None:

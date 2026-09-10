@@ -20,7 +20,7 @@ yolo_detector:
     max_depth_m: 4.0
     min_valid_ratio: 0.3        # 유효 depth 비율이 이보다 낮으면 좌표 신뢰 안 함
     sync_slop_s: 0.06
-    tf_timeout_s: 0.25
+    tf_timeout_s: 0.05          # can_transform 으로 먼저 가부를 보므로 실제로는 대기하지 않는다
     max_rate_hz: 10.0
     publish_debug_image: true
     start_enabled: false        # Mission Manager 가 OBSERVE 에서만 켠다
