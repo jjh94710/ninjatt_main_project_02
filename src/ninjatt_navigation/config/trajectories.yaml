@@ -1,25 +1,30 @@
 # Trajectory 정의 (필수 요건: 4개 이상)
 # sequence 는 waypoints.yaml 의 name 만 사용한다.
-# 순서는 사람이 매긴 번호 순서를 따른다 (fe_1 -> fe_2 -> fe_3 ...).
+# 소화기 = fe_* (12개), 시설물 = STAIR_*/ELV_* (YOLO 검출 대상 아님, 통과만).
+# full_patrol 순서는 좌표 기반 세르펜타인(동쪽 상행 -> 서쪽 하행)이다.
+# 실제 지도에서 벽 때문에 되돌이가 생기면 순서를 조정할 것.
 
 trajectories:
   test_tour:
     description: "시험용 3지점 순회 (T-002 / T-003 반복시험)"
     sequence: [fe_1, fe_2, fe_3]
 
-  # TODO: 소화기 10개를 다 찍은 뒤 아래를 채운다
   full_patrol:
-    description: "전체 순찰 - 소화기 10곳"
-    sequence: [fe_1, fe_2, fe_3, fe_4]
+    description: "전체 순찰 - 소화기 12곳. 동쪽 라인 상행 후 서쪽 라인 하행"
+    sequence: [fe_2, fe_1, fe_3, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7, fe_4]
 
-  zone_east:
-    description: "동쪽 복도 부분 순찰 (x 약 -4 ~ -7)"
-    sequence: [fe_1, fe_2, fe_3]
+  zone_lower:
+    description: "하부 구역 소화기 (y < 12)"
+    sequence: [fe_2, fe_1, fe_3, fe_4]
 
-  zone_west:
-    description: "서쪽 복도 부분 순찰 (x 약 -12)"
-    sequence: [fe_4]
+  zone_upper:
+    description: "상부 구역 소화기 (y > 15)"
+    sequence: [fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7]
+
+  facility_tour:
+    description: "비상계단/엘리베이터 도달성 확인 경유 (점검 아님)"
+    sequence: [STAIR_01, ELV_01, ELV_02, STAIR_02]
 
   return_home:
-    description: "즉시 복귀"
+    description: "즉시 복귀 (WP_HOME 미기록 -> 임시 fe_1)"
     sequence: [fe_1]        # TODO: WP_HOME 찍으면 교체
