@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import threading
 
+import numpy as np
 import rclpy
 from cv_bridge import CvBridge
 from geometry_msgs.msg import Point, PointStamped
@@ -121,6 +122,21 @@ class YoloDetectorNode(Node):
             'yolo_detector 준비 완료 (enabled=%s, device=%s)' % (self._enabled, self._device))
 
     # ------------------------------------------------------------------ 모델
+    def _predict_kwargs(self) -> dict:
+        """warmup 과 실제 추론이 완전히 같은 인자로 호출되게 한 곳에서 만든다.
+
+        인자가 달라도 predictor 는 재생성되지 않지만(args 만 갱신된다),
+        warmup 결과와 실제 검출 결과가 같은 설정에서 나온다는 보장이 있어야
+        기동 시점에 문제를 잡을 수 있다.
+        """
+        return {
+            'imgsz': self._imgsz,
+            'conf': self._conf,
+            'iou': self._iou,
+            'device': self._device,
+            'verbose': False,
+        }
+
     def _load_model(self) -> None:
         if not self._model_path:
             self.get_logger().error('model_path 파라미터가 비어 있다. 검출을 수행할 수 없다.')
@@ -137,9 +153,43 @@ class YoloDetectorNode(Node):
 
         # .pt / .engine(TensorRT) 둘 다 동일하게 로드된다.
         self._model = YOLO(self._model_path)
-        names = getattr(self._model, 'names', {}) or {}
+
+        # ── 여기서 self._model.names 를 읽으면 안 된다 ──────────────────────────
+        # ultralytics 8.3.x 의 Model.names 는 predictor 가 아직 없을 때
+        # 임시 predictor 를 만들어 엔진을 deserialize 한 뒤, 그것을 self.predictor 에
+        # 캐시하지 않고 버린다 (engine/model.py):
+        #     if not self.predictor:
+        #         predictor = self._smart_load("predictor")(...)
+        #         predictor.setup_model(model=self.model, verbose=False)
+        #         return predictor.model.names          # <- 캐시 안 함
+        # 그래서 첫 predict() 가 predictor 가 없다고 판단해 엔진을 두 번째로
+        # deserialize 하고, TensorRT/CUDA 컨텍스트가 동시에 2개가 된다.
+        # 엔진 자체는 8MB 지만 컨텍스트가 무겁고 NvMap 할당은 스왑을 못 쓰므로,
+        # RViz 까지 떠 있는 Orin Nano 8GB 에서는 두 번째가 ENOMEM 으로 실패했다
+        # (NvMapMemAllocInternalTagged: error 12 -> deserialize 가 None 반환 ->
+        #  'NoneType' object has no attribute 'create_execution_context').
+        #
+        # 대신 predict() 를 먼저 한 번 돌려 predictor 를 만들어 캐시시키고,
+        # 클래스 이름도 그 predictor 의 백엔드에서 읽는다. 컨텍스트는 평생 1개다.
+        # (predict() 는 self.predictor 가 있으면 args 만 갱신하고 재사용한다)
+        try:
+            warmup = np.zeros((480, 640, 3), dtype=np.uint8)
+            self._model.predict(warmup, **self._predict_kwargs())
+        except Exception as exc:  # noqa: BLE001
+            self._model = None
+            self.get_logger().error(
+                '모델 warmup 실패 - 검출 비활성화: %s\n'
+                'GPU 메모리 부족이면 RViz 등 메모리를 크게 쓰는 노드를 내리고 재시도할 것.' % exc)
+            return
+
+        backend = getattr(self._model.predictor, 'model', None)
+        names = getattr(backend, 'names', None) or {}
         self._names = {int(k): str(v) for k, v in names.items()}
-        self.get_logger().info('모델 로드: %s / classes=%s' % (self._model_path, self._names))
+        if not self._names:
+            self.get_logger().warn(
+                '모델에서 클래스 이름을 읽지 못했다. class_name 이 숫자로 발행된다.')
+        self.get_logger().info(
+            '모델 로드(컨텍스트 1개) : %s / classes=%s' % (self._model_path, self._names))
 
     # ------------------------------------------------------------------ 콜백
     def _on_enable(self, req, res):
@@ -191,8 +241,9 @@ class YoloDetectorNode(Node):
         cs_x = depth_m.shape[1] / float(color.shape[1])
         cs_y = depth_m.shape[0] / float(color.shape[0])
 
-        results = self._model.predict(color, imgsz=self._imgsz, conf=self._conf,
-                                      iou=self._iou, device=self._device, verbose=False)
+        # _load_model 의 warmup 에서 만들어진 predictor 를 그대로 재사용한다.
+        # (엔진 재-deserialize 없음 = CUDA 컨텍스트 추가 없음)
+        results = self._model.predict(color, **self._predict_kwargs())
         if not results:
             return
 
