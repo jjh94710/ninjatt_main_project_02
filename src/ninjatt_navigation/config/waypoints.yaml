@@ -1,18 +1,21 @@
 # 명명된 Waypoint 정의 (필수 요건: 20개 이상)
-#
-# waypoint_recorder 로 로봇 실제 pose 를 기록한 값이다.
+# waypoint_recorder 로 로봇 실제 pose 를 기록한 파일이다. 손으로 고치지 말 것.
 #   ros2 run ninjatt_mission waypoint_recorder
-# 손으로 좌표를 고치지 말 것. 자리가 마음에 안 들면 로봇을 옮겨 같은 이름으로 다시 찍는다.
-#
-# 현재 상태: 주행 시험용 4개. 소화기 총 10개 + WP_HOME + 경유점 9개 = 20개 목표.
 
 waypoints:
-  # --- 점검지점 (소화기 정면. 로봇이 소화기를 향해 정렬된 자세) ---
-  - {name: "fe_1", x: -4.1685, y: -1.5284, yaw: 2.9206, description: "1번 소화기 (서쪽 벽)"}
-  - {name: "fe_2", x: -6.9203, y: -9.8760, yaw: 0.0329, description: "2번 소화기 (동쪽 벽)"}
-  - {name: "fe_3", x: -5.9623, y: 9.8987, yaw: -0.1681, description: "3번 소화기 (동쪽 벽)"}
-  - {name: "fe_4", x: -12.3914, y: 5.4159, yaw: 3.0597, description: "4번 소화기 (서쪽 복도)"}
-
-  # TODO: fe_5 ~ fe_10 추가
-  # TODO: WP_HOME (대기·충전 위치)
-  # TODO: VIA_01 ~ VIA_09 (코너, 복도 교차점, 긴 구간 중간)
+  - {name: "fe_2", x: -7.2396, y: -9.9142, yaw: -0.0763, description: ""}
+  - {name: "fe_1", x: -4.2674, y: -1.5431, yaw: 3.0817, description: ""}
+  - {name: "fe_3", x: -6.0938, y: 9.8960, yaw: -0.0825, description: ""}
+  - {name: "fe_4", x: -12.6452, y: 5.4850, yaw: 3.0524, description: ""}
+  - {name: "fe_5", x: -5.7191, y: 18.8789, yaw: 3.0883, description: ""}
+  - {name: "fe_6", x: -7.4169, y: 16.6011, yaw: 1.5691, description: ""}
+  - {name: "fe_7", x: -16.6634, y: 19.2342, yaw: 3.0096, description: ""}
+  - {name: "fe_8", x: -15.3023, y: 35.5327, yaw: 3.1362, description: ""}
+  - {name: "fe_9", x: -15.3773, y: 57.4195, yaw: -0.0297, description: ""}
+  - {name: "STAIR_01", x: -16.3380, y: 47.1607, yaw: -0.0294, description: ""}
+  - {name: "ELV_01", x: -16.6421, y: 35.5972, yaw: 0.1942, description: ""}
+  - {name: "fe_12", x: -4.7374, y: 33.6031, yaw: 3.0674, description: ""}
+  - {name: "fe_13", x: -4.5335, y: 41.5077, yaw: -0.0761, description: ""}
+  - {name: "fe_14", x: -3.7038, y: 56.8569, yaw: 3.0595, description: ""}
+  - {name: "ELV_02", x: -5.1648, y: 25.4771, yaw: -2.4855, description: ""}
+  - {name: "STAIR_02", x: -4.9721, y: 19.2091, yaw: 3.0625, description: ""}
