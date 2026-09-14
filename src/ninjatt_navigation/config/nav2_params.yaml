@@ -271,8 +271,13 @@ global_costmap:
         # 없었고, 경로가 모서리를 스치며 매 재계획마다 좌우로 바뀌어 모퉁이에서 제자리 회전만 반복했다.
         # 반경을 복도 가운데(벽에서 0.5 m)까지 넓히고 감쇠를 완만하게 해 가운데가 가장 싸게 만든다.
         # 가운데 비용 약 83 (통과 불가 253 보다 낮음) 이라 1 m 문도 통과한다.
-        cost_scaling_factor: 3.0
-        inflation_radius: 0.5
+        #
+        # 2차 조정 (같은 날): 0.5 / 3.0 은 벽 붙기는 고쳤지만 의자 다리 같은 작은 물체마다
+        # 큰 비용 원이 생겨 넓은 방에서도 경로가 크게 구불거렸다. 감쇠를 5.0 으로 빠르게 해
+        # 물체에서 0.4 m 떨어진 칸 비용을 112 -> 65 로 낮춘다 (계획기 기본 비용 50 수준).
+        # 반경 0.45 면 벽에서 0.5 m 인 1 m 복도 가운데는 여전히 비용 0 이라 가운데 주행은 유지된다.
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.45
       always_send_full_costmap: True
 
 local_costmap:
@@ -292,9 +297,10 @@ local_costmap:
       plugins: ["obstacle_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        # global(0.5) 보다 조금 작게 둬서 좁은 문에서 컨트롤러가 끼지 않게 한다.
-        cost_scaling_factor: 3.0
-        inflation_radius: 0.4
+        # global 보다 조금 작게 둬서 좁은 문에서 컨트롤러가 끼지 않게 한다.
+        # 작은 물체 주변 구불거림 때문에 global 과 같이 감쇠 5.0 으로 맞춤.
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.35
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
