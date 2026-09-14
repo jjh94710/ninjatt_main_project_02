@@ -73,12 +73,15 @@ class PointTeacher(Node):
         self._default_duration = float(g('default_duration_s').value)
         self._min_conf = float(g('min_confidence').value)
 
+        self._detections_topic = str(g('detections_topic').value)
+
         self._lock = threading.Lock()
         self._collecting = False
         self._samples: list[Sample] = []
         self._frames = 0
+        self._vision_ok = True
 
-        self.create_subscription(DetectionArray, str(g('detections_topic').value),
+        self.create_subscription(DetectionArray, self._detections_topic,
                                  self._on_detections, 10, callback_group=cb)
         self._vision_cli = self.create_client(SetBool, str(g('vision_enable_service').value),
                                               callback_group=cb)
@@ -101,16 +104,66 @@ class PointTeacher(Node):
                     cx=float(d.position_camera.x), cy=float(d.position_camera.y),
                     cz=float(d.position_camera.z)))
 
-    def _set_vision(self, enabled: bool) -> None:
+    def _set_vision(self, enabled: bool) -> bool:
+        """yolo_detector 추론 on/off. 실패하면 False (진단 메시지에서 쓴다)."""
         if not self._vision_cli.wait_for_service(timeout_sec=2.0):
             self.get_logger().error('vision enable 서비스 응답 없음')
-            return
+            return False
         req = SetBool.Request()
         req.data = enabled
         fut = self._vision_cli.call_async(req)
         start = time.time()
         while not fut.done() and time.time() - start < 3.0:
             time.sleep(0.02)
+        if not fut.done():
+            self.get_logger().error('vision enable 응답 시간 초과')
+            return False
+        return True
+
+    def _failure_hint(self, frames: int, samples: list[Sample], class_name: str) -> str:
+        """티칭 실패 원인을 관측 통계로 갈라서 알려준다.
+
+        '샘플 0' 한 줄로는 카메라가 안 도는 것과 소화기가 안 잡히는 것을
+        구분할 수 없다. frames 는 관측 창 동안 받은 DetectionArray 개수이므로,
+        이 값이 0 이면 문제는 검출 이전 단계(카메라 -> yolo_detector)에 있고
+        조명/거리/모델을 아무리 손봐도 달라지지 않는다.
+        """
+        if not self._vision_ok:
+            return ('vision enable 서비스 호출 실패. yolo_detector 가 떠 있는지 확인할 것: '
+                    'ros2 node list | grep yolo_detector')
+
+        if frames == 0:
+            return ('%s 수신 0 프레임. yolo_detector 가 아무것도 발행하지 않았다 '
+                    '= 검출 이전 단계 문제다. 카메라 발행 여부(ros2 topic hz), '
+                    'color/depth 토픽 이름, CameraInfo 수신을 yolo_detector 로그에서 확인할 것.'
+                    % self._detections_topic)
+
+        if not samples:
+            return ('%d 프레임 수신했으나 검출 0 건. 조명/거리/모델 확인 필요.' % frames)
+
+        counts: dict = {}
+        for s in samples:
+            counts[s.class_name] = counts.get(s.class_name, 0) + 1
+        breakdown = ', '.join('%s:%d' % (k, counts[k]) for k in sorted(counts))
+
+        target = [s for s in samples if s.class_name == class_name]
+        conf_ok = [s for s in target if s.confidence >= self._min_conf]
+        if not target:
+            why = '%s 가 한 번도 안 잡혔다.' % class_name
+        elif not conf_ok:
+            why = ('%s 최고 confidence %.2f < 임계 %.2f. 더 가까이/정면에서 재시도할 것.'
+                   % (class_name, max(s.confidence for s in target), self._min_conf))
+        elif not any(s.cz > 0.0 for s in conf_ok):
+            why = ('%s depth 가 전부 무효. min_depth_m/max_depth_m 범위와 '
+                   'depth 정렬(registration)을 확인할 것.' % class_name)
+        else:
+            # depth 는 읽혔는데 상대측정도 절대좌표도 못 냈다 =
+            # 표지판이 같은 프레임에 없었고 map TF 도 실패했다.
+            why = ('표지판이 같은 프레임에 안 잡혔고 map TF 도 실패했다. '
+                   '표지판이 함께 보이는 자세로 서거나 Nav2 를 띄울 것.')
+
+        return ('프레임 %d / 검출 %d 건을 받았으나 기준값을 못 냈다. '
+                '클래스별=[%s] | %s' % (frames, len(samples), breakdown, why))
 
     def _on_teach(self, req: TeachPoint.Request, res: TeachPoint.Response):
         duration = req.observe_duration_s if req.observe_duration_s > 0.0 \
@@ -122,12 +175,13 @@ class PointTeacher(Node):
             self._frames = 0
             self._collecting = True
 
-        self._set_vision(True)
+        self._vision_ok = self._set_vision(True)
         time.sleep(duration)
 
         with self._lock:
             self._collecting = False
             samples = list(self._samples)
+            frames = self._frames
         self._set_vision(False)
 
         pos, stddev, count = teach_position(samples, class_name, self._min_conf)
@@ -147,8 +201,7 @@ class PointTeacher(Node):
         # 상대측정은 TF 없이 되는 것이 존재 이유이고, 그것만으로 1순위 판정이 돌아간다.
         if pos is None and rel is None:
             res.success = False
-            res.message = ('유효 검출 없음 (샘플 %d). 조명/거리/모델 확인 필요.'
-                           % len(samples))
+            res.message = self._failure_hint(frames, samples, class_name)
             self.get_logger().warn(res.message)
             return res
 
