@@ -82,10 +82,24 @@ inspection_points:
     observe_duration_s: 5.0
     enabled: true
 
-  # TODO: 남은 소화기 8 곳을 같은 형식으로 추가할 것.
-  #   fe_5, fe_6, fe_7, fe_8, fe_9, fe_12, fe_13, fe_14
+  # ------------------------------------------------------------ 미티칭 8 곳
+  # fe_5, fe_6, fe_7, fe_8, fe_9, fe_12, fe_13, fe_14
   #   (fe_10/11/15/16 은 소화기가 아니라 비상계단·비상엘리베이터라
   #    waypoints.yaml 에서 STAIR_01/02, ELV_01/02 로 분리했다. 점검지점 아님)
+  #
+  # waypoint 만 기록돼 있고 기준값은 아직 재지 않았다. 그래서
+  #   expected_object: null  -> 로더가 (0,0,0) 으로 채우지 않고 '없음' 으로 둔다
+  #   enabled: false         -> 순찰은 이 waypoint 에 가기만 하고 점검하지 않는다
+  # 기준값 없이 enabled: true 로 바꾸면 기동 시 [config] 경고가 뜨고,
+  # /inspect_point 를 직접 불러도 판정하지 않고 거부한다.
+  #
+  # 채우는 절차 (지점마다)
+  #   1) 그 waypoint 에 로봇을 세운다      ros2 run ninjatt_mission waypoint_goto  ->  fe_5
+  #   2) ros2 service call /ninjatt/teach_point ninjatt_interfaces/srv/TeachPoint \
+  #        "{point_id: 'fe_5', observe_duration_s: 5.0, append_to_file: true}"
+  #   3) ~/ninjatt_taught_points.yaml 의 expected_object 를 옮기고
+  #      위 지점들처럼 날짜 / stddev / 샘플 수를 주석으로 남긴다
+  #   4) enabled: true
   #
   # 주의: 티칭할 때 반드시 그 지점 앞에 선 상태에서 해당 point_id 로 호출할 것.
   #   2026-09-11 에 fe_3 자리에 선 채로 point_id: 'fe_6' 을 호출해
@@ -97,3 +111,83 @@ inspection_points:
   # 상대측정 채택 기준 (2026-09-11 실측으로 정함):
   #   짝지어진 프레임 10 개 이상 AND stddev 0.05 m 이하.
   #   표본이 1~2 개면 stddev 가 0 으로 나와도 신뢰할 수 없다.
+
+  - id: "fe_5"
+    name: "5번 소화기"
+    waypoint: "fe_5"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_6"
+    name: "6번 소화기"
+    waypoint: "fe_6"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭 (09-11 값은 fe_3 자리에서 잘못 잰 것이라 버림)
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_7"
+    name: "7번 소화기"
+    waypoint: "fe_7"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_8"
+    name: "8번 소화기"
+    waypoint: "fe_8"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_9"
+    name: "9번 소화기"
+    waypoint: "fe_9"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_12"
+    name: "12번 소화기"
+    waypoint: "fe_12"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_13"
+    name: "13번 소화기"
+    waypoint: "fe_13"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true
+
+  - id: "fe_14"
+    name: "14번 소화기"
+    waypoint: "fe_14"
+    expected_sign_offset_m: null
+    tolerance_rel_m: 0.30
+    expected_object: null         # 미티칭
+    tolerance_m: 0.30
+    observe_duration_s: 5.0
+    enabled: false                # 티칭 후 true

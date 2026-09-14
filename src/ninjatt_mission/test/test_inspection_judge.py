@@ -231,6 +231,33 @@ def test_load_registry_reads_normal_file():
         assert reg.trajectory('t1') == ['A']
 
 
+def test_load_registry_keeps_untaught_point_empty():
+    """expected_object: null 이 (0,0,0) 으로 채워지면 전부 MISSING 으로 판정된다."""
+    with tempfile.TemporaryDirectory() as d:
+        wp = _write(d, 'waypoints.yaml',
+                    'waypoints:\n  - {name: "A", x: 1.0, y: 2.0, yaw: 0.5}\n'
+                    '  - {name: "B", x: 3.0, y: 4.0, yaw: 0.0}\n')
+        ip = _write(d, 'points.yaml',
+                    'inspection_points:\n'
+                    '  - {id: "p1", waypoint: "A", expected_object: null, enabled: false}\n'
+                    '  - {id: "p2", waypoint: "B", enabled: true}\n'
+                    '  - {id: "p3", waypoint: "B", expected_object: {x: 1.0, y: 2.0, z: 0.1}}\n')
+        tr = _write(d, 'traj.yaml', 'trajectories:\n')
+        reg = load_registry(wp, ip, tr)
+
+        assert reg.points['p1'].expected is None
+        assert not reg.points['p1'].has_reference()
+        assert reg.points['p2'].expected is None
+        assert reg.points['p3'].expected == (1.0, 2.0, 0.1)
+        assert reg.points['p3'].has_reference()
+
+        assert reg.point_at('A') is None            # 비활성 -> 경유만
+        errors = reg.validate()
+        assert any('p1' in e and '지나간다' in e for e in errors)
+        assert any('p2' in e and 'enabled 인데' in e for e in errors)
+        assert not any('p3' in e for e in errors)
+
+
 # ------------------------------------------------- 표지판 기준 상대측정
 
 from ninjatt_mission.inspection_judge import (  # noqa: E402

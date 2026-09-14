@@ -37,7 +37,9 @@ class InspectionPoint:
     point_id: str
     name: str
     waypoint: str
-    expected: Tuple[float, float, float]
+    # 절대 map 기준 좌표. None 이면 아직 티칭하지 않은 지점이다.
+    # (0,0,0) 으로 채우면 3 m 탐색 반경 밖이라 전부 MISSING 으로 뒤집히므로 비워 둔다.
+    expected: Optional[Tuple[float, float, float]]
     tolerance_m: float = 0.30
     # 표지판 기준 상대측정. 정상 상태에서 티칭으로 잰 수평 거리 [m].
     # None 이면 상대측정을 쓰지 않고 절대 map 좌표로만 판정한다.
@@ -48,6 +50,10 @@ class InspectionPoint:
     check_blockage: bool = True
     enabled: bool = True
     note: str = ''
+
+    def has_reference(self) -> bool:
+        """판정에 쓸 기준값이 하나라도 있는가."""
+        return self.expected is not None or self.expected_sign_offset_m is not None
 
 
 @dataclass
@@ -76,6 +82,14 @@ class Registry:
             if p.waypoint not in self.waypoints:
                 errors.append('점검지점 %s 의 waypoint "%s" 가 정의되지 않았다'
                               % (p.point_id, p.waypoint))
+            if not p.has_reference():
+                if p.enabled:
+                    errors.append('점검지점 %s 는 enabled 인데 기준값(expected_object / '
+                                  'expected_sign_offset_m)이 없다. 티칭 전까지 점검하지 못한다'
+                                  % p.point_id)
+                else:
+                    errors.append('점검지점 %s 는 미티칭이라 순찰 때 점검하지 않고 지나간다'
+                                  % p.point_id)
         for tname, seq in self.trajectories.items():
             for wp in seq:
                 if wp not in self.waypoints:
@@ -105,13 +119,14 @@ def load_registry(waypoints_path: str, points_path: str,
         reg.waypoints[wp.name] = wp
 
     for item in (_load_yaml(points_path).get('inspection_points') or []):
-        exp = item.get('expected_object', {})
+        # 미티칭 지점은 expected_object: null 로 둔다. 키가 없어도 같다.
+        exp = item.get('expected_object')
         ip = InspectionPoint(
             point_id=str(item['id']),
             name=str(item.get('name', item['id'])),
             waypoint=str(item['waypoint']),
-            expected=(float(exp.get('x', 0.0)), float(exp.get('y', 0.0)),
-                      float(exp.get('z', 0.0))),
+            expected=((float(exp.get('x', 0.0)), float(exp.get('y', 0.0)),
+                       float(exp.get('z', 0.0))) if exp else None),
             tolerance_m=float(item.get('tolerance_m', 0.30)),
             expected_sign_offset_m=(float(item['expected_sign_offset_m'])
                                     if item.get('expected_sign_offset_m') is not None

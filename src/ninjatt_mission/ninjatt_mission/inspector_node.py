@@ -223,6 +223,19 @@ class InspectorNode(Node):
             goal_handle.abort()
             return result
 
+        if not point.has_reference():
+            result.success = False
+            result.message = ('기준값 미티칭: %s (teach_point 로 먼저 측정할 것)'
+                              % req.point_id)
+            result.result.point_id = point.point_id
+            result.result.point_name = point.name
+            result.result.status = ExtinguisherStatus.STATUS_SKIPPED
+            result.result.status_name = 'SKIPPED'
+            result.result.note = result.message
+            self.get_logger().warn(result.message)
+            goal_handle.abort()
+            return result
+
         duration = req.observe_duration_s if req.observe_duration_s > 0.0 \
             else (point.observe_duration_s or self._default_duration)
 
@@ -278,6 +291,7 @@ class InspectorNode(Node):
         #   AMCL 오차가 판정에 아예 들어오지 않아 localization 게이트도 필요 없다.
         judged = None
         used_relative = False
+        rel = None
         if point.expected_sign_offset_m is not None:
             rel = judge_relative(samples, point.expected_sign_offset_m, frames,
                                  tolerance_m=point.tolerance_rel_m, params=params)
@@ -287,8 +301,13 @@ class InspectorNode(Node):
 
         # 2순위: 절대 map 좌표. 표지판이 안 보이거나 상대측정이 판단 못 한 경우.
         if judged is None:
-            judged = judge_point(samples, point.expected, frames,
-                                 tolerance_m=point.tolerance_m, params=params)
+            if point.expected is not None:
+                judged = judge_point(samples, point.expected, frames,
+                                     tolerance_m=point.tolerance_m, params=params)
+            else:
+                # 절대 기준 좌표가 없어 2순위로 넘어갈 수 없다. 상대측정의 UNCERTAIN 을 쓴다.
+                judged = rel
+                used_relative = True
 
         gated = False
         if not used_relative:
@@ -318,9 +337,10 @@ class InspectorNode(Node):
         status.confidence = float(judged.confidence)
         status.detect_count = int(judged.detect_count)
         status.frame_count = int(judged.frame_count)
-        status.expected_position.x = point.expected[0]
-        status.expected_position.y = point.expected[1]
-        status.expected_position.z = point.expected[2]
+        if point.expected is not None:
+            status.expected_position.x = point.expected[0]
+            status.expected_position.y = point.expected[1]
+            status.expected_position.z = point.expected[2]
         if judged.measured is not None:
             status.measured_position.x = judged.measured[0]
             status.measured_position.y = judged.measured[1]
