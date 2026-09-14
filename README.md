@@ -137,14 +137,17 @@ std 0.2~0.4 m (최악 0.93 m) 로, 판정 허용오차 0.30 m 를 위치추정 �
 RViz 로 목표점을 클릭하지 말고, 로봇을 실제 그 자리에 세운 뒤 기록한다.
 점검지점 waypoint 는 "소화기가 depth 에 잘 잡히는 실제 자세"여야 하기 때문이다.
 
-    # 터미널 A: Nav2 + 지도 (localization 이 살아 있어야 한다)
-    ros2 launch ninjatt_navigation navigation.launch.py
+    # 터미널 A: base + 센서 + EKF (/odom, /scan, /camera/*, /odometry/filtered)
+    #   이름과 달리 키보드 조작 노드는 없다. 카메라/EKF 를 따로 또 띄우지 말 것
+    ros2 launch wego teleop_launch.py
 
-    # 터미널 B: 조작
-    ros2 launch limo_bringup limo_teleop.launch.py     # 팀 환경에 맞게
+    # 터미널 B: Nav2 + 지도 (localization 이 살아 있어야 한다. RViz 에서 초기위치 지정)
+    ros2 launch ninjatt_navigation navigation.launch.py
 
     # 터미널 C: 기록
     ros2 run ninjatt_mission waypoint_recorder
+
+bringup.launch.py 가 떠 있는 상태라면 A·B 는 이미 실행 중이므로 C 만 띄운다.
 
 터미널 C 프롬프트가 현재 pose 와 localization 품질을 계속 보여준다.
 로봇을 세우고 이름만 치면 그 순간 pose 가 즉시 파일에 저장된다.
@@ -153,8 +156,12 @@ RViz 로 목표점을 클릭하지 말고, 로봇을 실제 그 자리에 세운
     [x=3.42 y=-1.18 yaw=90도 | loc:ok] > teach FE-01
     [x=3.42 y=-1.18 yaw=90도 | loc:ok] > list
 
-localization 이 불안정하면 경고하고 1회 거부한다 (오차를 그대로 굳히지 않기 위해).
-같은 이름을 다시 입력하면 강제로 기록한다.
+기본은 localization 이 불안정해도 기록을 막지 않는다 (프롬프트에 cov 값만 보인다).
+기록한 자리로 Nav2 가 잘 돌아가는지(`waypoint_goto`)로 판단하는 편이 빠르기 때문이다.
+불안정할 때 경고하고 1회 거부하게 하려면 `cov_gate` 를 켠다.
+같은 이름을 다시 입력하거나 `!이름` 으로 입력하면 강제로 기록한다.
+
+    ros2 run ninjatt_mission waypoint_recorder --ros-args -p cov_gate:=true
 
     cp ~/ninjatt_waypoints.yaml src/ninjatt_navigation/config/waypoints.yaml
 
@@ -206,15 +213,16 @@ Wi-Fi 와 무관하게 Jetson 로컬에 항상 남는다.
 - [x] YOLO 데이터셋 173장 라벨링 (3클래스) 및 학습
 - [x] 실기 검출 확인 (소화기 0.90 / 받침대 0.89)
 - [x] 표지판 기준 상대측정 판정 (AMCL 오차 우회)
-- [x] waypoint 4개 기록 (`fe_1` ~ `fe_4`)
+- [x] waypoint 17개 기록 (소화기 `fe_*` 12 + 비상계단/엘리베이터 4 + `WP_HOME`)
+- [x] TensorRT 변환 (`models/ninjatt_yolo11n.engine`, vision 런치 기본 모델)
+- [x] 기준값 티칭 `fe_1` ~ `fe_4` (절대좌표)
 
 남은 것
 
-- [ ] `config/waypoints.yaml` 20개까지 채우기 (현재 4개, waypoint_recorder 사용)
-- [ ] `config/inspection_points.yaml` 티칭으로 기준값 채우기 (현재 전부 null)
+- [ ] `config/waypoints.yaml` 20개까지 채우기 (현재 17개, waypoint_recorder 사용)
+- [ ] `config/inspection_points.yaml` 티칭으로 기준값 채우기 (`fe_5`~`fe_14` 8곳 미티칭·비활성, 표지판 상대측정은 전 지점 null)
 - [ ] `config/nav2_params.yaml` 실측 튜닝 (`xy_goal_tolerance` 를 T-003 3 cm 기준으로)
 - [ ] `max_cov_xy` / `max_cov_yaw` 실측 후 조정
-- [ ] TensorRT 변환 (`yolo export format=engine`, 반드시 Jetson 위에서)
 - [x] `bringup.launch.py` 에 base 포함 (limo_bringup 은 없는 패키지라 wego teleop_launch.py 로 대체)
 - [ ] systemd 실기 확인 (wego / ~/wego_ws 로 수정함. 부팅 후 초기위치·자동출발 타이밍 검증)
 - [ ] 반복시험 (T-002 / T-003 / T-009 / T-010 / T-014)
