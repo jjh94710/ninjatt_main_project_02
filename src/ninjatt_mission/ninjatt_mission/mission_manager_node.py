@@ -24,7 +24,6 @@ import rclpy
 from builtin_interfaces.msg import Duration as DurationMsg
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import BackUp, NavigateToPose
-from nav2_msgs.srv import ClearEntireCostmap
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -88,15 +87,9 @@ class MissionManager(Node):
                                      callback_group=self._cb)
         # Nav2 behavior_server 의 BackUp 동작 (nav2_params.yaml behavior_plugins 에 backup 포함)
         self._backup = ActionClient(self, BackUp, 'backup', callback_group=self._cb)
-        # 후진 전후 재정렬용 (AMCL nomotion update, costmap 초기화)
+        # 후진·타임아웃 뒤 재정렬용 (AMCL nomotion update)
         self._nomotion = self.create_client(Empty, 'request_nomotion_update',
                                             callback_group=self._cb)
-        self._clear_local = self.create_client(
-            ClearEntireCostmap, 'local_costmap/clear_entirely_local_costmap',
-            callback_group=self._cb)
-        self._clear_global = self.create_client(
-            ClearEntireCostmap, 'global_costmap/clear_entirely_global_costmap',
-            callback_group=self._cb)
 
         self._server = ActionServer(
             self, Patrol, 'patrol',
@@ -293,14 +286,10 @@ class MissionManager(Node):
 
         실패해도 순찰은 계속한다. 이어지는 _nav_once 가 같은 지점으로 다시 출발한다.
 
-        막힘의 상당수는 실제 장애물이 아니라 AMCL 위치가 틀어져 벽 스캔이 복도 안쪽 칸에
-        찍힌 가짜 장애물이었다 (2026-09-14 fe_3, WP_HOME. /odometry/filtered 30 Hz 정상,
-        스왑 0 이라 TF 지연은 아님). 그래서 후진 앞뒤로 재정렬을 붙인다.
+        후진 뒤에는 멈춘 김에 AMCL 위치를 다시 맞추고 출발한다 (_relocalize).
         """
         if self._backup_m <= 0.0 or self._backup_speed <= 0.0:
             return
-        # BackUp 은 local costmap 으로 충돌을 검사한다. 뒤에 가짜 장애물이 있으면 바로 멈추므로 먼저 지운다.
-        self._call(self._clear_local, ClearEntireCostmap.Request())
         self._run_backup(goal_handle)
         if goal_handle.is_cancel_requested:
             return
@@ -341,25 +330,25 @@ class MissionManager(Node):
             self.get_logger().warn('backup 실패 status=%d - 그대로 출발' % status)
 
     def _relocalize(self, goal_handle) -> None:
-        """멈춘 상태에서 AMCL 을 스캔으로 다시 맞추고, 틀린 위치로 찍힌 장애물을 지운다.
+        """멈춘 상태에서 AMCL 을 스캔으로 다시 맞춘다.
 
         AMCL 은 update_min_d/update_min_a 만큼 움직여야 갱신하므로 정지 중에는 위치가 그대로다.
         request_nomotion_update 는 움직임 없이 다음 스캔으로 필터를 갱신시킨다.
         움직임 노이즈 없이 반복하면 파티클이 좁혀져 틀린 위치를 과신할 수 있어 몇 번만 부른다.
+
+        costmap 초기화는 넣지 않는다. 2026-09-14 로그상 막힘은 전부 controller 의
+        'Failed to make progress' 였고, Nav2 BT 가 그 사이 costmap 을 이미 여러 번 비웠다.
         """
         if self._nomotion_count <= 0:
             return
         self._set_state(MissionState.NAV_TO_POINT, 'relocalize')
-        self.get_logger().info('재정렬: nomotion update %d 회 + costmap 초기화' % self._nomotion_count)
+        self.get_logger().info('재정렬: nomotion update %d 회' % self._nomotion_count)
         for _ in range(self._nomotion_count):
             if goal_handle.is_cancel_requested:
                 return
             if not self._call(self._nomotion, Empty.Request()):
                 break
             time.sleep(0.4)      # /scan ~6 Hz. 호출마다 스캔이 한 번은 들어오게
-        # 보정 전 위치로 찍힌 장애물을 지운다. 다음 스캔부터 보정된 위치로 다시 채워진다.
-        self._call(self._clear_local, ClearEntireCostmap.Request())
-        self._call(self._clear_global, ClearEntireCostmap.Request())
 
     def _call(self, client, request, timeout_s: float = 2.0) -> bool:
         if not client.wait_for_service(timeout_sec=timeout_s):
