@@ -29,7 +29,6 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_msgs.msg import String
-from std_srvs.srv import Empty
 
 from ninjatt_interfaces.action import InspectPoint, Patrol
 from ninjatt_interfaces.msg import ExtinguisherStatus, MissionState
@@ -59,7 +58,6 @@ class MissionManager(Node):
         self.declare_parameter('stuck_backup_m', 0.30)        # 0 이하면 후진 안 함
         self.declare_parameter('stuck_backup_speed', 0.10)
         self.declare_parameter('stuck_backup_max', 2)          # 한 지점당 최대 횟수
-        self.declare_parameter('relocalize_nomotion_count', 4)  # 0 이면 재정렬 안 함
 
         g = self.get_parameter
         self._report_dir = str(g('report_dir').value)
@@ -70,7 +68,6 @@ class MissionManager(Node):
         self._backup_m = float(g('stuck_backup_m').value)
         self._backup_speed = abs(float(g('stuck_backup_speed').value))
         self._backup_max = int(g('stuck_backup_max').value)
-        self._nomotion_count = max(0, int(g('relocalize_nomotion_count').value))
 
         self._registry = load_registry(str(g('waypoints_file').value),
                                        str(g('inspection_points_file').value),
@@ -87,9 +84,6 @@ class MissionManager(Node):
                                      callback_group=self._cb)
         # Nav2 behavior_server 의 BackUp 동작 (nav2_params.yaml behavior_plugins 에 backup 포함)
         self._backup = ActionClient(self, BackUp, 'backup', callback_group=self._cb)
-        # 후진·타임아웃 뒤 재정렬용 (AMCL nomotion update)
-        self._nomotion = self.create_client(Empty, 'request_nomotion_update',
-                                            callback_group=self._cb)
 
         self._server = ActionServer(
             self, Patrol, 'patrol',
@@ -186,12 +180,6 @@ class MissionManager(Node):
                 if goal_handle.is_cancel_requested:
                     return False
                 continue
-            if outcome == 'timeout':
-                # 복구 없이 제한 시간을 다 쓴 것도 위치가 틀어져 헛돈 경우였다
-                # (2026-09-14 fe_3, 후진 뒤 184 초). 재시도 전에 위치부터 다시 맞춘다.
-                self._relocalize(goal_handle)
-                if goal_handle.is_cancel_requested:
-                    return False
 
             self._set_state(MissionState.NAV_FAILED, wp_name)
             time.sleep(1.0)
@@ -201,7 +189,7 @@ class MissionManager(Node):
 
     def _nav_once(self, pose: PoseStamped, wp_name: str, goal_handle,
                   watch_stuck: bool) -> str:
-        """NavigateToPose 한 번. 반환: 'ok' / 'fail' / 'stuck' / 'timeout' / 'cancel'.
+        """NavigateToPose 한 번. 반환: 'ok' / 'fail' / 'stuck' / 'cancel'.
 
         watch_stuck 이면 Nav2 feedback 의 number_of_recoveries 를 본다.
         Nav2 는 컨트롤러·플래너가 진행을 포기했을 때만 spin/wait/backup 복구를 시작하므로
@@ -237,8 +225,7 @@ class MissionManager(Node):
                 if time.time() - start > self._nav_timeout:
                     self.get_logger().warn('Nav2 타임아웃: %s' % wp_name)
                     handle.cancel_goal_async()
-                    self._spin_future(result_future, 3.0)   # 멈춘 뒤에 재정렬해야 한다
-                    return 'timeout'
+                    return 'fail'
                 time.sleep(0.1)
         finally:
             self._nav_goal_handle = None
@@ -285,17 +272,9 @@ class MissionManager(Node):
         Nav2 타임아웃이 났다 (2026-09-14 fe_1 -> fe_3). _nav_once 가 막힘을 감지하면 호출된다.
 
         실패해도 순찰은 계속한다. 이어지는 _nav_once 가 같은 지점으로 다시 출발한다.
-
-        후진 뒤에는 멈춘 김에 AMCL 위치를 다시 맞추고 출발한다 (_relocalize).
         """
         if self._backup_m <= 0.0 or self._backup_speed <= 0.0:
             return
-        self._run_backup(goal_handle)
-        if goal_handle.is_cancel_requested:
-            return
-        self._relocalize(goal_handle)
-
-    def _run_backup(self, goal_handle) -> None:
         if not self._backup.wait_for_server(timeout_sec=2.0):
             self.get_logger().warn('backup 서버 없음 - 후진 생략')
             return
@@ -328,33 +307,6 @@ class MissionManager(Node):
         if status != 4:      # STATUS_SUCCEEDED
             # 뒤에 장애물이 있으면 behavior 가 스스로 멈추고 실패를 돌려준다
             self.get_logger().warn('backup 실패 status=%d - 그대로 출발' % status)
-
-    def _relocalize(self, goal_handle) -> None:
-        """멈춘 상태에서 AMCL 을 스캔으로 다시 맞춘다.
-
-        AMCL 은 update_min_d/update_min_a 만큼 움직여야 갱신하므로 정지 중에는 위치가 그대로다.
-        request_nomotion_update 는 움직임 없이 다음 스캔으로 필터를 갱신시킨다.
-        움직임 노이즈 없이 반복하면 파티클이 좁혀져 틀린 위치를 과신할 수 있어 몇 번만 부른다.
-
-        costmap 초기화는 넣지 않는다. 2026-09-14 로그상 막힘은 전부 controller 의
-        'Failed to make progress' 였고, Nav2 BT 가 그 사이 costmap 을 이미 여러 번 비웠다.
-        """
-        if self._nomotion_count <= 0:
-            return
-        self._set_state(MissionState.NAV_TO_POINT, 'relocalize')
-        self.get_logger().info('재정렬: nomotion update %d 회' % self._nomotion_count)
-        for _ in range(self._nomotion_count):
-            if goal_handle.is_cancel_requested:
-                return
-            if not self._call(self._nomotion, Empty.Request()):
-                break
-            time.sleep(0.4)      # /scan ~6 Hz. 호출마다 스캔이 한 번은 들어오게
-
-    def _call(self, client, request, timeout_s: float = 2.0) -> bool:
-        if not client.wait_for_service(timeout_sec=timeout_s):
-            self.get_logger().warn('%s 서비스 없음 - 생략' % client.srv_name)
-            return False
-        return self._spin_future(client.call_async(request), timeout_s) is not None
 
     @staticmethod
     def _skipped(point_id: str, name: str) -> ExtinguisherStatus:
