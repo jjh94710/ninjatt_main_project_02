@@ -52,6 +52,11 @@ mission_manager:
     stuck_backup_m: 0.30
     stuck_backup_speed: 0.10    # m/s
     stuck_backup_max: 2
+    # 막힘 후진 뒤, 또는 nav_timeout_s 초과 뒤 멈춘 채로
+    # AMCL request_nomotion_update 를 이 횟수만큼 부르고 costmap 을 비운 뒤 재출발한다.
+    # 막힘이 AMCL 위치 틀어짐으로 생긴 가짜 장애물인 경우가 있었다 (2026-09-14).
+    # 너무 많이 부르면 파티클이 좁혀져 틀린 위치를 과신하므로 5 이하. 0 이면 끈다.
+    relocalize_nomotion_count: 4
 
 point_teacher:
   ros__parameters:
