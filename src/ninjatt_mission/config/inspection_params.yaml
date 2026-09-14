@@ -35,7 +35,12 @@ inspector:
 mission_manager:
   ros__parameters:
     report_dir: "~/ninjatt_reports"
-    nav_timeout_s: 90.0
+    # 이동 한 번의 제한 시간. 넘으면 그 목표를 끊고 다시 보낸다 (nav_retry_count 번까지).
+    # 2026-09-14 zone_lower 실측 평균 이동 속도 약 0.16~0.18 m/s (최대 0.25 지만 모퉁이·회전·감속).
+    # 90 초에서는 대기위치 -> fe_2, fe_4 -> WP_HOME (직선 11~12 m, 경로는 더 김) 이
+    # 정상 주행 중에도 제한을 넘겨 재전송됐다 (순찰 391 초 중 약 100 초 낭비).
+    # 180 초면 0.16 m/s 기준 약 28 m 구간까지 여유. 막힌 경우는 stuck_backup 이 따로 잡는다.
+    nav_timeout_s: 180.0
     nav_retry_count: 3
     align_settle_s: 1.0         # 도착 후 흔들림이 멎어야 depth 가 안정된다
     home_waypoint: "WP_HOME"
