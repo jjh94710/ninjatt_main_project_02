@@ -109,7 +109,20 @@ std 0.2~0.4 m (최악 0.93 m) 로, 판정 허용오차 0.30 m 를 위치추정 �
 ## 실행
 
     # 전체 (전원 인가 후 자동 실행과 동일한 경로)
+    # base/센서/EKF(wego teleop_launch.py) 까지 포함하므로 teleop_launch.py 를 따로 띄우지 말 것
     ros2 launch ninjatt_bringup bringup.launch.py
+
+    # 인자 (기본값)
+    #   use_rviz:=false              모니터를 연결했으면 true
+    #   camera_degree:=0.0           카메라 pitch [rad] (wego camera_tilt 의 degree)
+    #   vision_start_enabled:=true   false 면 첫 점검이 UNCERTAIN 이 나기 쉽다
+    #   autostart_patrol:=false      true 면 기동 20 초 뒤 순찰 자동 출발
+    #   patrol_trajectory:=full_patrol
+
+    # 전원 인가 후 자동 실행 (systemd, 사용자 wego / ~/wego_ws 기준)
+    sudo cp src/ninjatt_bringup/systemd/ninjatt-patrol.service /etc/systemd/system/
+    sudo systemctl daemon-reload && sudo systemctl enable --now ninjatt-patrol
+    journalctl -u ninjatt-patrol -f
 
     # 순찰 시작
     ros2 action send_goal /patrol ninjatt_interfaces/action/Patrol \
@@ -202,6 +215,6 @@ Wi-Fi 와 무관하게 Jetson 로컬에 항상 남는다.
 - [ ] `config/nav2_params.yaml` 실측 튜닝 (`xy_goal_tolerance` 를 T-003 3 cm 기준으로)
 - [ ] `max_cov_xy` / `max_cov_yaw` 실측 후 조정
 - [ ] TensorRT 변환 (`yolo export format=engine`, 반드시 Jetson 위에서)
-- [ ] `bringup.launch.py` 의 limo_bringup include 활성화
-- [ ] systemd 경로/사용자명 실기 확인
+- [x] `bringup.launch.py` 에 base 포함 (limo_bringup 은 없는 패키지라 wego teleop_launch.py 로 대체)
+- [ ] systemd 실기 확인 (wego / ~/wego_ws 로 수정함. 부팅 후 초기위치·자동출발 타이밍 검증)
 - [ ] 반복시험 (T-002 / T-003 / T-009 / T-010 / T-014)

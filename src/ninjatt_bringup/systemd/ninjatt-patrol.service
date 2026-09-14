@@ -16,9 +16,12 @@ Wants=network.target
 
 [Service]
 Type=simple
-User=agilex
-Environment="HOME=/home/agilex"
-ExecStart=/home/agilex/ninjatt_ws/src/ninjatt_bringup/systemd/start_patrol.sh
+User=wego
+Environment="HOME=/home/wego"
+# 전원만 넣고 순찰까지 자동 출발하려면 아래 주석을 푼다 (로봇이 스스로 움직인다)
+#Environment="AUTOSTART_PATROL=true"
+#Environment="PATROL_TRAJECTORY=full_patrol"
+ExecStart=/home/wego/wego_ws/src/ninjatt_bringup/systemd/start_patrol.sh
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

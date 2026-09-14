@@ -12,7 +12,8 @@
   <exec_depend>ninjatt_vision</exec_depend>
   <exec_depend>ninjatt_mission</exec_depend>
   <exec_depend>ninjatt_audio</exec_depend>
-  <exec_depend>limo_bringup</exec_depend>
+  <exec_depend>ninjatt_interfaces</exec_depend>
+  <exec_depend>wego</exec_depend>
 
   <export><build_type>ament_cmake</build_type></export>
 </package>
