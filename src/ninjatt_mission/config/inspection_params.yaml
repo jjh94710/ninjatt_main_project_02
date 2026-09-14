@@ -39,11 +39,14 @@ mission_manager:
     nav_retry_count: 3
     align_settle_s: 1.0         # 도착 후 흔들림이 멎어야 depth 가 안정된다
     home_waypoint: "WP_HOME"
-    # 점검이 끝나면 소화기 앞에서 이만큼 후진한 뒤 다음 지점으로 출발한다.
-    # 점검 자세가 소화기를 1 m 앞에서 바라보는 자세라 앞이 막혀 출발을 못 하는 경우가 있었다.
-    # 0 으로 두면 후진하지 않는다.
-    depart_backup_m: 0.30
-    depart_backup_speed: 0.10   # m/s
+    # 주행 중 막혔을 때만 후진한다.
+    # Nav2 가 복구 동작(spin/wait/backup)을 시작하면 = 컨트롤러가 진행을 포기한 것으로 보고
+    # 그 이동 목표를 멈춘 뒤 이만큼 후진하고 같은 지점으로 다시 출발한다.
+    # 이 재출발은 nav_retry_count 에 포함하지 않고, 한 지점당 stuck_backup_max 번까지만 한다.
+    # stuck_backup_m 을 0 으로 두면 끄고 Nav2 기본 복구에 맡긴다.
+    stuck_backup_m: 0.30
+    stuck_backup_speed: 0.10    # m/s
+    stuck_backup_max: 2
 
 point_teacher:
   ros__parameters:

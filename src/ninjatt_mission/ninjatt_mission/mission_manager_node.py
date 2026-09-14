@@ -55,8 +55,9 @@ class MissionManager(Node):
         self.declare_parameter('nav_retry_count', 3)
         self.declare_parameter('align_settle_s', 1.0)
         self.declare_parameter('home_waypoint', 'WP_HOME')
-        self.declare_parameter('depart_backup_m', 0.30)       # 0 이하면 후진 안 함
-        self.declare_parameter('depart_backup_speed', 0.10)
+        self.declare_parameter('stuck_backup_m', 0.30)        # 0 이하면 후진 안 함
+        self.declare_parameter('stuck_backup_speed', 0.10)
+        self.declare_parameter('stuck_backup_max', 2)          # 한 지점당 최대 횟수
 
         g = self.get_parameter
         self._report_dir = str(g('report_dir').value)
@@ -64,8 +65,9 @@ class MissionManager(Node):
         self._nav_retry = int(g('nav_retry_count').value)
         self._settle = float(g('align_settle_s').value)
         self._home = str(g('home_waypoint').value)
-        self._backup_m = float(g('depart_backup_m').value)
-        self._backup_speed = abs(float(g('depart_backup_speed').value))
+        self._backup_m = float(g('stuck_backup_m').value)
+        self._backup_speed = abs(float(g('stuck_backup_speed').value))
+        self._backup_max = int(g('stuck_backup_max').value)
 
         self._registry = load_registry(str(g('waypoints_file').value),
                                        str(g('inspection_points_file').value),
@@ -155,43 +157,84 @@ class MissionManager(Node):
             self.get_logger().error('navigate_to_pose 서버 없음 (Nav2 미기동?)')
             return False
 
-        for attempt in range(1, self._nav_retry + 1):
+        backups_left = self._backup_max if self._backup_m > 0.0 else 0
+        attempt = 1
+        while attempt <= self._nav_retry:
             self._set_state(MissionState.NAV_TO_POINT,
                             '%s (%d/%d)' % (wp_name, attempt, self._nav_retry))
-            goal = NavigateToPose.Goal()
-            goal.pose = pose
+            pose.header.stamp = self.get_clock().now().to_msg()
+            outcome = self._nav_once(pose, wp_name, goal_handle,
+                                     watch_stuck=backups_left > 0)
 
-            send_future = self._nav.send_goal_async(goal)
-            handle = self._spin_future(send_future, 5.0)
-            if handle is None or not handle.accepted:
-                self.get_logger().warn('Nav2 goal 거부: %s' % wp_name)
-                continue
-
-            self._nav_goal_handle = handle
-            result_future = handle.get_result_async()
-            start = time.time()
-            while not result_future.done():
+            if outcome == 'ok':
+                return True
+            if outcome == 'cancel':
+                return False
+            if outcome == 'stuck':
+                # 막혀서 스스로 끊은 것은 재시도 횟수로 치지 않는다 (backups_left 로 제한)
+                backups_left -= 1
+                self.get_logger().warn(
+                    '%s 로 가는 중 막힘 (Nav2 복구 시작) - %.2f m 후진 후 다시 출발'
+                    % (wp_name, self._backup_m))
+                self._back_off(goal_handle)
                 if goal_handle.is_cancel_requested:
-                    handle.cancel_goal_async()
-                    self._nav_goal_handle = None
                     return False
-                if time.time() - start > self._nav_timeout:
-                    self.get_logger().warn('Nav2 타임아웃: %s' % wp_name)
-                    handle.cancel_goal_async()
-                    break
-                time.sleep(0.1)
-
-            self._nav_goal_handle = None
-            if result_future.done():
-                status = result_future.result().status
-                if status == 4:      # STATUS_SUCCEEDED
-                    return True
-                self.get_logger().warn('Nav2 실패 status=%d (%s)' % (status, wp_name))
+                continue
 
             self._set_state(MissionState.NAV_FAILED, wp_name)
             time.sleep(1.0)
+            attempt += 1
 
         return False
+
+    def _nav_once(self, pose: PoseStamped, wp_name: str, goal_handle,
+                  watch_stuck: bool) -> str:
+        """NavigateToPose 한 번. 반환: 'ok' / 'fail' / 'stuck' / 'cancel'.
+
+        watch_stuck 이면 Nav2 feedback 의 number_of_recoveries 를 본다.
+        Nav2 는 컨트롤러·플래너가 진행을 포기했을 때만 spin/wait/backup 복구를 시작하므로
+        이 값이 0 에서 올라가는 순간을 '지나갈 수 없는 상황' 으로 본다.
+        Nav2 기본 복구 순서는 spin -> wait -> backup(0.05 m/s) 이라 후진까지 너무 오래 걸려
+        미션 제한 시간을 먼저 넘긴다. 그래서 첫 복구 시점에 끊고 미션이 직접 후진시킨다.
+        """
+        recoveries = [0]
+
+        def on_feedback(msg) -> None:
+            recoveries[0] = int(msg.feedback.number_of_recoveries)
+
+        goal = NavigateToPose.Goal()
+        goal.pose = pose
+        handle = self._spin_future(
+            self._nav.send_goal_async(goal, feedback_callback=on_feedback), 5.0)
+        if handle is None or not handle.accepted:
+            self.get_logger().warn('Nav2 goal 거부: %s' % wp_name)
+            return 'fail'
+
+        self._nav_goal_handle = handle
+        result_future = handle.get_result_async()
+        start = time.time()
+        try:
+            while not result_future.done():
+                if goal_handle.is_cancel_requested:
+                    handle.cancel_goal_async()
+                    return 'cancel'
+                if watch_stuck and recoveries[0] > 0:
+                    handle.cancel_goal_async()
+                    self._spin_future(result_future, 3.0)   # 컨트롤러가 손을 뗄 때까지
+                    return 'stuck'
+                if time.time() - start > self._nav_timeout:
+                    self.get_logger().warn('Nav2 타임아웃: %s' % wp_name)
+                    handle.cancel_goal_async()
+                    return 'fail'
+                time.sleep(0.1)
+        finally:
+            self._nav_goal_handle = None
+
+        status = result_future.result().status
+        if status == 4:      # STATUS_SUCCEEDED
+            return 'ok'
+        self.get_logger().warn('Nav2 실패 status=%d (%s)' % (status, wp_name))
+        return 'fail'
 
     def _inspect_point(self, point_id: str, goal_handle):
         """InspectPoint 액션 호출. 결과 ExtinguisherStatus 또는 None."""
@@ -223,20 +266,17 @@ class MissionManager(Node):
         return result_future.result().result.result
 
     def _back_off(self, goal_handle) -> None:
-        """점검 자세에서 떠나기 전에 짧게 후진해 회전할 공간을 만든다.
+        """막혔을 때 짧게 후진해 경로를 다시 잡을 공간을 만든다.
 
-        점검 자세는 항상 소화기를 1 m 앞에서 바라보고, 다음 목표는 대개 등 뒤에 있다.
-        라이다가 소화기·받침대를 장애물로 잡아 앞이 막히고 뒤·옆이 벽이면
-        제자리 회전으로도 빠져나오지 못해 Nav2 타임아웃이 났다 (2026-09-14 fe_1 -> fe_3).
-        Nav2 기본 복구에도 후진이 있지만 실패가 쌓인 뒤 0.05 m/s 로 느리게 돌아
-        미션 제한 시간을 먼저 넘긴다. 그래서 출발 전에 미리 뺀다.
+        앞이 소화기·물체로 막히고 옆이 벽이면 제자리 회전으로도 빠져나오지 못해
+        Nav2 타임아웃이 났다 (2026-09-14 fe_1 -> fe_3). _nav_once 가 막힘을 감지하면 호출된다.
 
-        실패해도 순찰은 계속한다. 이어지는 _goto 가 원래 방식대로 시도한다.
+        실패해도 순찰은 계속한다. 이어지는 _nav_once 가 같은 지점으로 다시 출발한다.
         """
         if self._backup_m <= 0.0 or self._backup_speed <= 0.0:
             return
         if not self._backup.wait_for_server(timeout_sec=2.0):
-            self.get_logger().warn('backup 서버 없음 - 출발 전 후진 생략')
+            self.get_logger().warn('backup 서버 없음 - 후진 생략')
             return
 
         allowance = self._backup_m / self._backup_speed * 3.0 + 2.0
@@ -248,7 +288,7 @@ class MissionManager(Node):
         self._set_state(MissionState.NAV_TO_POINT, 'backup %.2f m' % self._backup_m)
         handle = self._spin_future(self._backup.send_goal_async(goal), 5.0)
         if handle is None or not handle.accepted:
-            self.get_logger().warn('backup goal 거부 - 출발 전 후진 생략')
+            self.get_logger().warn('backup goal 거부 - 후진 생략')
             return
 
         result_future = handle.get_result_async()
@@ -350,8 +390,6 @@ class MissionManager(Node):
             elif st.status == ExtinguisherStatus.STATUS_UNCERTAIN:
                 recheck_ids.append(point.point_id)
 
-            self._back_off(goal_handle)     # 소화기 앞에서 빠져나와 다음 지점으로
-
         # ------------------------------------------------------ 재점검
         if req.recheck_abnormal and recheck_ids and not goal_handle.is_cancel_requested:
             self._set_state(MissionState.RECHECK, '%d 지점' % len(recheck_ids))
@@ -370,7 +408,6 @@ class MissionManager(Node):
                 statuses = [s for s in statuses if s.point_id != pid]
                 st.note = '[재점검] ' + st.note
                 statuses.append(st)
-                self._back_off(goal_handle)
 
         # ------------------------------------------------------ 복귀/보고
         self._set_state(MissionState.RETURN_HOME, self._home)
