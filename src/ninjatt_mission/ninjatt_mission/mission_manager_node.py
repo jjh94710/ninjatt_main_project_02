@@ -411,7 +411,15 @@ class MissionManager(Node):
 
         # ------------------------------------------------------ 복귀/보고
         self._set_state(MissionState.RETURN_HOME, self._home)
-        self._goto(self._home, goal_handle)
+        home_t0 = time.time()
+        if self._goto(self._home, goal_handle):
+            self.get_logger().info('복귀 완료: %s (%.1f 초)' % (self._home, time.time() - home_t0))
+        elif goal_handle.is_cancel_requested:
+            self.get_logger().warn('복귀 중 취소 요청: %s (%.1f 초)'
+                                   % (self._home, time.time() - home_t0))
+        else:
+            self.get_logger().warn('복귀 실패: %s (%.1f 초) - 현재 위치에서 리포트를 남긴다'
+                                   % (self._home, time.time() - home_t0))
 
         self._set_state(MissionState.REPORT)
         paths = self._write(statuses, req.trajectory_name, started_at, t0)
