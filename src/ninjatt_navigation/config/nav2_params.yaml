@@ -180,7 +180,9 @@ controller_server:
     FollowPath:
       plugin: "nav2_rotation_shim_controller::RotationShimController"
       primary_controller: "dwb_core::DWBLocalPlanner"
-      angular_dist_threshold: 0.785        # 45도
+      # 45도(0.785) 에서는 매초 재계획마다 모퉁이에서 다시 끼어들어 좌우 회전을 반복했다.
+      # 출발 시 180도 어긋남은 여전히 잡고, 모퉁이의 완만한 방향 변화는 DWB 에 맡긴다.
+      angular_dist_threshold: 1.2          # 약 70도
       forward_sampling_distance: 0.5
       rotate_to_heading_angular_vel: 0.5   # LIMO 가 확실히 도는 속도 (0.019 로는 안 돈다)
       max_angular_accel: 1.2
@@ -264,8 +266,13 @@ global_costmap:
         map_subscribe_transient_local: True
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.2
+        # 통로 폭 약 1 m (2026-09-14 실측). 로봇 폭 0.26 m(패딩 포함) 이면 가운데 주행 시
+        # 양옆 여유가 약 0.37 m 다. 0.2 는 footprint 반경과 거의 같아 복도 안에 비용 기울기가
+        # 없었고, 경로가 모서리를 스치며 매 재계획마다 좌우로 바뀌어 모퉁이에서 제자리 회전만 반복했다.
+        # 반경을 복도 가운데(벽에서 0.5 m)까지 넓히고 감쇠를 완만하게 해 가운데가 가장 싸게 만든다.
+        # 가운데 비용 약 83 (통과 불가 253 보다 낮음) 이라 1 m 문도 통과한다.
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.5
       always_send_full_costmap: True
 
 local_costmap:
@@ -285,8 +292,9 @@ local_costmap:
       plugins: ["obstacle_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.2
+        # global(0.5) 보다 조금 작게 둬서 좁은 문에서 컨트롤러가 끼지 않게 한다.
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.4
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
