@@ -13,8 +13,8 @@ Orbbec 카메라 드라이버, YDLiDAR(/scan), EKF(/odometry/filtered) 가 전�
 Jetson 메모리가 부족해진다. 이 launch 를 쓸 때는 teleop_launch.py 를 따로 실행하지 말 것.
 """
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            TimerAction)
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction,
+                            IncludeLaunchDescription, TimerAction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -30,9 +30,14 @@ def generate_launch_description():
     audio_pkg = FindPackageShare('ninjatt_audio')
 
     def include(pkg, name, args=None):
-        return IncludeLaunchDescription(
+        # Humble 의 IncludeLaunchDescription 은 인자 범위를 나누지 않는다. 포함된 파일이
+        # DeclareLaunchArgument 한 값이 밖으로 새어 나와, 뒤에 오는 파일의 같은 이름 인자
+        # 기본값을 막는다. 실제로 ydlidar.launch.py 의 params_file(ydlidar.yaml)이
+        # navigation.launch.py 로 넘어가 Nav2 가 라이다 설정으로 떠서 AMCL 이
+        # 2D Pose Estimate 를 받지 못했다. GroupAction(scoped) 로 파일마다 범위를 닫는다.
+        return GroupAction([IncludeLaunchDescription(
             PythonLaunchDescriptionSource(PathJoinSubstitution([pkg, 'launch', name])),
-            launch_arguments=(args or {}).items())
+            launch_arguments=(args or {}).items())])
 
     return LaunchDescription([
         DeclareLaunchArgument('use_rviz', default_value='false',
