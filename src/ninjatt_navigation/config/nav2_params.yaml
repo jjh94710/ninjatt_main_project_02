@@ -325,8 +325,7 @@ behavior_server:
   ros__parameters:
     costmap_topic: local_costmap/costmap_raw
     footprint_topic: local_costmap/published_footprint
-    # Humble 기본값 10.0. 1.0 이면 spin/backup 이 1 초에 한 번만 속도 명령을 낸다.
-    cycle_frequency: 10.0
+    cycle_frequency: 1.0
     behavior_plugins: ["spin", "backup", "drive_on_heading", "wait"]
     spin:
       plugin: "nav2_behaviors/Spin"
@@ -336,12 +335,8 @@ behavior_server:
       plugin: "nav2_behaviors/DriveOnHeading"
     wait:
       plugin: "nav2_behaviors/Wait"
-    # Humble 의 behavior_server 는 global_frame 하나로 로봇 위치를 읽고 충돌 검사도 한다.
-    # 충돌 검사 지도는 odom 기준 3x3 m local costmap(costmap_raw) 이므로 반드시 odom 이어야 한다.
-    # map 으로 두면 map 좌표가 local costmap 밖으로 떨어져 "충돌" 로 판정되고
-    # spin/backup 이 첫 주기에 바로 중단된다 (2026-09-14, backup 4 회 모두 0.15 초 만에 status=6).
-    # local_frame 은 Iron 부터 생긴 항목이라 Humble 은 읽지 않는다.
-    global_frame: odom
+    global_frame: map
+    local_frame: odom
     robot_base_frame: base_link
     transform_tolerance: 0.5
     use_sim_time: False
