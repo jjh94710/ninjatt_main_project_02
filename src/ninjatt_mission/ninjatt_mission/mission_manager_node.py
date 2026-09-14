@@ -21,8 +21,9 @@ import time
 from datetime import datetime
 
 import rclpy
+from builtin_interfaces.msg import Duration as DurationMsg
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import NavigateToPose
+from nav2_msgs.action import BackUp, NavigateToPose
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -54,6 +55,8 @@ class MissionManager(Node):
         self.declare_parameter('nav_retry_count', 3)
         self.declare_parameter('align_settle_s', 1.0)
         self.declare_parameter('home_waypoint', 'WP_HOME')
+        self.declare_parameter('depart_backup_m', 0.30)       # 0 이하면 후진 안 함
+        self.declare_parameter('depart_backup_speed', 0.10)
 
         g = self.get_parameter
         self._report_dir = str(g('report_dir').value)
@@ -61,6 +64,8 @@ class MissionManager(Node):
         self._nav_retry = int(g('nav_retry_count').value)
         self._settle = float(g('align_settle_s').value)
         self._home = str(g('home_waypoint').value)
+        self._backup_m = float(g('depart_backup_m').value)
+        self._backup_speed = abs(float(g('depart_backup_speed').value))
 
         self._registry = load_registry(str(g('waypoints_file').value),
                                        str(g('inspection_points_file').value),
@@ -75,6 +80,8 @@ class MissionManager(Node):
                                  callback_group=self._cb)
         self._inspect = ActionClient(self, InspectPoint, 'inspect_point',
                                      callback_group=self._cb)
+        # Nav2 behavior_server 의 BackUp 동작 (nav2_params.yaml behavior_plugins 에 backup 포함)
+        self._backup = ActionClient(self, BackUp, 'backup', callback_group=self._cb)
 
         self._server = ActionServer(
             self, Patrol, 'patrol',
@@ -215,6 +222,52 @@ class MissionManager(Node):
 
         return result_future.result().result.result
 
+    def _back_off(self, goal_handle) -> None:
+        """점검 자세에서 떠나기 전에 짧게 후진해 회전할 공간을 만든다.
+
+        점검 자세는 항상 소화기를 1 m 앞에서 바라보고, 다음 목표는 대개 등 뒤에 있다.
+        라이다가 소화기·받침대를 장애물로 잡아 앞이 막히고 뒤·옆이 벽이면
+        제자리 회전으로도 빠져나오지 못해 Nav2 타임아웃이 났다 (2026-09-14 fe_1 -> fe_3).
+        Nav2 기본 복구에도 후진이 있지만 실패가 쌓인 뒤 0.05 m/s 로 느리게 돌아
+        미션 제한 시간을 먼저 넘긴다. 그래서 출발 전에 미리 뺀다.
+
+        실패해도 순찰은 계속한다. 이어지는 _goto 가 원래 방식대로 시도한다.
+        """
+        if self._backup_m <= 0.0 or self._backup_speed <= 0.0:
+            return
+        if not self._backup.wait_for_server(timeout_sec=2.0):
+            self.get_logger().warn('backup 서버 없음 - 출발 전 후진 생략')
+            return
+
+        allowance = self._backup_m / self._backup_speed * 3.0 + 2.0
+        goal = BackUp.Goal()
+        goal.target.x = self._backup_m            # 거리 (behavior 가 뒤로 이만큼 간다)
+        goal.speed = self._backup_speed
+        goal.time_allowance = DurationMsg(sec=int(allowance))
+
+        self._set_state(MissionState.NAV_TO_POINT, 'backup %.2f m' % self._backup_m)
+        handle = self._spin_future(self._backup.send_goal_async(goal), 5.0)
+        if handle is None or not handle.accepted:
+            self.get_logger().warn('backup goal 거부 - 출발 전 후진 생략')
+            return
+
+        result_future = handle.get_result_async()
+        start = time.time()
+        while not result_future.done():
+            if goal_handle.is_cancel_requested:
+                handle.cancel_goal_async()
+                return
+            if time.time() - start > allowance + 2.0:
+                handle.cancel_goal_async()
+                self.get_logger().warn('backup 시간 초과 - 그대로 출발')
+                return
+            time.sleep(0.05)
+
+        status = result_future.result().status
+        if status != 4:      # STATUS_SUCCEEDED
+            # 뒤에 장애물이 있으면 behavior 가 스스로 멈추고 실패를 돌려준다
+            self.get_logger().warn('backup 실패 status=%d - 그대로 출발' % status)
+
     @staticmethod
     def _skipped(point_id: str, name: str) -> ExtinguisherStatus:
         st = ExtinguisherStatus()
@@ -297,6 +350,8 @@ class MissionManager(Node):
             elif st.status == ExtinguisherStatus.STATUS_UNCERTAIN:
                 recheck_ids.append(point.point_id)
 
+            self._back_off(goal_handle)     # 소화기 앞에서 빠져나와 다음 지점으로
+
         # ------------------------------------------------------ 재점검
         if req.recheck_abnormal and recheck_ids and not goal_handle.is_cancel_requested:
             self._set_state(MissionState.RECHECK, '%d 지점' % len(recheck_ids))
@@ -315,6 +370,7 @@ class MissionManager(Node):
                 statuses = [s for s in statuses if s.point_id != pid]
                 st.note = '[재점검] ' + st.note
                 statuses.append(st)
+                self._back_off(goal_handle)
 
         # ------------------------------------------------------ 복귀/보고
         self._set_state(MissionState.RETURN_HOME, self._home)

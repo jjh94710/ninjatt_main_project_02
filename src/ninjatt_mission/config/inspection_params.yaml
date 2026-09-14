@@ -39,6 +39,11 @@ mission_manager:
     nav_retry_count: 3
     align_settle_s: 1.0         # 도착 후 흔들림이 멎어야 depth 가 안정된다
     home_waypoint: "WP_HOME"
+    # 점검이 끝나면 소화기 앞에서 이만큼 후진한 뒤 다음 지점으로 출발한다.
+    # 점검 자세가 소화기를 1 m 앞에서 바라보는 자세라 앞이 막혀 출발을 못 하는 경우가 있었다.
+    # 0 으로 두면 후진하지 않는다.
+    depart_backup_m: 0.30
+    depart_backup_speed: 0.10   # m/s
 
 point_teacher:
   ros__parameters:
