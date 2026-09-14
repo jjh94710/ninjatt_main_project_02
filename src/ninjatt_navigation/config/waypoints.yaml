@@ -19,3 +19,6 @@ waypoints:
   - {name: "fe_14", x: -3.7038, y: 56.8569, yaw: 3.0595, description: ""}
   - {name: "ELV_02", x: -5.1648, y: 25.4771, yaw: -2.4855, description: ""}
   - {name: "STAIR_02", x: -4.9721, y: 19.2091, yaw: 3.0625, description: ""}
+  # 2026-09-14 기록. recorder 에는 "wp_home" 으로 찍혔으나 미션(home_waypoint)과
+  # system.yaml 이 WP_HOME 을 쓰므로 이름만 대문자로 맞췄다. 좌표는 기록값 그대로.
+  - {name: "WP_HOME", x: -1.6954, y: -0.3153, yaw: 3.0111, description: "대기·충전 위치 (전원 인가 자세)"}

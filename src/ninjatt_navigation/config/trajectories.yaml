@@ -26,5 +26,5 @@ trajectories:
     sequence: [STAIR_01, ELV_01, ELV_02, STAIR_02]
 
   return_home:
-    description: "즉시 복귀 (WP_HOME 미기록 -> 임시 fe_1)"
-    sequence: [fe_1]        # TODO: WP_HOME 찍으면 교체
+    description: "즉시 복귀 - 대기·충전 위치"
+    sequence: [WP_HOME]

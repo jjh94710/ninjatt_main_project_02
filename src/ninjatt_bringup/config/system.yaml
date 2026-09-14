@@ -3,9 +3,10 @@ set_initial_pose:
   ros__parameters:
     # 대기 위치(WP_HOME)의 map 좌표. waypoints.yaml 의 WP_HOME 과 반드시 일치시킬 것.
     # 로봇은 항상 이 자리에서 전원이 켜진다는 것이 전제다.
-    x: 0.0
-    y: 0.0
-    yaw: 0.0
+    # 2026-09-14 waypoint_recorder 로 기록한 WP_HOME 값 (yaw 는 라디안)
+    x: -1.6954
+    y: -0.3153
+    yaw: 3.0111
     covariance_xy: 0.25       # 초기 불확실성. AMCL 수렴을 돕는다
     covariance_yaw: 0.068
     publish_count: 3          # 몇 번 반복 발행할지 (1회는 유실될 수 있다)
