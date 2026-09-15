@@ -14,7 +14,7 @@ setup(
         (os.path.join('share', package_name), ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
-        (os.path.join('share', package_name, 'models'), glob('models/*')),
+        # (os.path.join('share', package_name, 'models'), glob('models/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -28,6 +28,7 @@ setup(
             'yolo_detector = ninjatt_vision.yolo_detector_node:main',
             'dataset_capture = ninjatt_vision.dataset_capture:main',
             'split_dataset = ninjatt_vision.split_dataset:main',
+            # 'elevator_exit_tf = ninjatt_vision.elevator_exit_tf_node:main',
         ],
     },
 )

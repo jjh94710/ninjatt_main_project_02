@@ -1,0 +1,11 @@
+{
+  "class_names": [
+    "elevator",
+    "emergency_exit",
+    "other"
+  ],
+  "image_size": 160,
+  "validation_split": 0.2,
+  "validation_loss": 0.1496647298336029,
+  "validation_accuracy": 0.9517374634742737
+}
