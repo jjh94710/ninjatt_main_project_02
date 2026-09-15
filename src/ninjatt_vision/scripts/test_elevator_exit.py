@@ -21,8 +21,6 @@ CLASS_PATH = (
     / 'elevator_exit_classes.txt'
 )
 
-IMG_SIZE = 224
-
 
 def load_classes():
     return [
@@ -63,9 +61,12 @@ def main():
         compile=False,
     )
 
+    # 입력 크기는 모델에서 읽는다. 224 로 고정돼 있어 160 모델에서 shape 에러가 났다.
+    img_size = int(model.inputs[0].shape[1])
+
     image = tf.keras.utils.load_img(
         image_path,
-        target_size=(IMG_SIZE, IMG_SIZE),
+        target_size=(img_size, img_size),
         color_mode='rgb',
     )
 
