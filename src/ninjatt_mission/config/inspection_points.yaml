@@ -82,8 +82,9 @@ inspection_points:
     observe_duration_s: 5.0
     enabled: true
 
-  # ------------------------------------------------------------ 미티칭 8 곳
-  # fe_5, fe_6, fe_7, fe_8, fe_9, fe_12, fe_13, fe_14
+  # ------------------------------------------------------------ 미티칭 3 곳
+  # fe_12, fe_13, fe_14   (fe_5, fe_6, fe_7, fe_8, fe_9 는 2026-09-15 등록)
+  #   fe_9 는 MISSING 시연용으로 소화기를 치워 둔 자리라 로봇 도착 위치를 기준으로 뒀다 (아래 주석)
   #   (fe_10/11/15/16 은 소화기가 아니라 비상계단·비상엘리베이터라
   #    waypoints.yaml 에서 STAIR_01/02, ELV_01/02 로 분리했다. 점검지점 아님)
   #
@@ -115,52 +116,104 @@ inspection_points:
   - id: "fe_5"
     name: "5번 소화기"
     waypoint: "fe_5"
-    expected_sign_offset_m: null
+
+    # 티칭 측정값 (2026-09-15 / 짝지어진 프레임 34 / stddev 0.0060 m) -> 채택 기준 충족.
+    expected_sign_offset_m: 0.1752
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+
+    # 티칭 측정값 (2026-09-15 / stddev 0.0062 m / 샘플 34 / GOOD)
+    # waypoint(yaw 177도, -x 방향) 정면 약 1.03 m 앞.
+    # fe_6 소화기와 1.19 m 떨어져 있어 같은 소화기를 두 번 잰 것인지 지도로 확인했다.
+    # fe_5 는 동쪽 복도 서쪽 벽(x 약 -6.85), fe_6 은 교차 복도 북쪽 벽(y 약 17.75) 앞으로
+    # 모퉁이의 서로 다른 벽이다. 두 점 모두 벽면 약 10 cm 앞에 찍힌다.
+    expected_object: {x: -6.7488, y: 18.6924, z: -0.0450}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_6"
     name: "6번 소화기"
     waypoint: "fe_6"
-    expected_sign_offset_m: null
+
+    # 티칭 측정값 (2026-09-15 / 짝지어진 프레임 36 / stddev 0.0003 m) -> 채택 기준 충족.
+    # 표지판 상대측정을 처음으로 채택한 지점이다.
+    expected_sign_offset_m: 0.2216
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭 (09-11 값은 fe_3 자리에서 잘못 잰 것이라 버림)
+
+    # 티칭 측정값 (2026-09-15 / stddev 0.0006 m / 샘플 36 / GOOD)
+    # waypoint(yaw +90도, +y 방향) 정면 약 1.06 m 앞이라 제자리에서 잰 값이 맞다.
+    # (09-11 값은 fe_3 자리에서 잘못 잰 것이라 버림)
+    expected_object: {x: -7.3299, y: 17.6577, z: -0.0264}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_7"
     name: "7번 소화기"
     waypoint: "fe_7"
-    expected_sign_offset_m: null
+
+    # 티칭 측정값 (2026-09-15 / 짝지어진 프레임 35 / stddev 0.0001 m) -> 채택 기준 충족.
+    expected_sign_offset_m: 0.2006
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+
+    # 티칭 측정값 (2026-09-15 / stddev 0.0006 m / 샘플 35 / GOOD)
+    # waypoint(yaw 172도, -x 방향) 정면 약 1.03 m 앞. 지도상 서쪽 복도 서쪽 벽(x 약 -17.8)
+    # 오목한 자리 바로 앞이다.
+    expected_object: {x: -17.6897, y: 19.1285, z: 0.0047}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_8"
-    name: "8번 소화기"
+    name: "8번 소화기 (2대 나란히 설치)"
     waypoint: "fe_8"
-    expected_sign_offset_m: null
+
+    # 티칭 측정값 (2026-09-15 / 짝지어진 프레임 10 / stddev 0.0012 m) -> 채택 기준 최소치로 충족.
+    # 표지판이 약 38 프레임 중 10 프레임에서만 함께 잡혀, 순찰 때는 검출률 미달로
+    # 절대좌표 판정으로 넘어가는 경우가 많을 것이다.
+    # 프레임마다 신뢰도가 가장 높은 소화기 1대와 짝짓기 때문에 순찰 때 다른 1대가 뽑히면
+    # 수평 거리가 약 0.18 m 달라질 수 있다. 허용 0.30 m 안이다.
+    expected_sign_offset_m: 0.2324
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+
+    # 티칭 측정값 (2026-09-15 / stddev 0.0919 m / 샘플 76 / 등급은 RETEACH)
+    # stddev 가 0.05 를 넘지만 측정이 흔들린 것이 아니다. 소화기 2대가 약 0.18 m 간격으로
+    # 나란히 있어(현장 확인) 매 프레임 2건씩 잡혔고(샘플 76 = 약 38 프레임 x 2),
+    # 두 대의 중앙값을 기준으로 산포를 계산해 커진 것이다. 재티칭해도 줄지 않으므로 채택한다.
+    # 티칭 때 waypoint 에서 로봇 위치를 조금 조정했다. 절대좌표는 로봇 위치와 무관하다.
+    #
+    # 한계: 판정도 반경 3 m 안 검출의 중앙값을 쓰므로, 2대 중 1대만 없어지면 중앙값이
+    # 약 0.09 m 만 움직여 OK 로 나온다. 2대가 모두 없어져야 MISSING 이다.
+    expected_object: {x: -16.6137, y: 35.2394, z: -0.0142}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_9"
     name: "9번 소화기"
     waypoint: "fe_9"
     expected_sign_offset_m: null
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+    # MISSING 검출 시연용으로 소화기를 일부러 치워 둔 지점이다 (표지판만 있음).
+    # 2026-09-15 소화기로 티칭하면 39 프레임 모두 extinguisher_sign 만 잡히고
+    # fire_extinguisher 는 0 건이라 실패한다.
+    #
+    # 기준 좌표는 소화기 위치가 아니라 2026-09-15 waypoint_goto 로 fe_9 에 도착한
+    # 로봇 위치다 (도착 위치오차 0.114 m, 방향오차 8.9도). z 는 판정에 쓰지 않아 뺐다.
+    # MISSING 판정에는 이 좌표 반경 3 m 안에 소화기가 있는지만 쓰이므로 결과가 같다.
+    #   반경 3 m 안에 소화기 없음 + 표지판 보임 -> MISSING (inspection_judge.py 171 행)
+    #   가장 가까운 다른 소화기(fe_14)는 11 m 떨어져 있어 반경에 걸리지 않는다.
+    # 주의: 여기에 소화기를 다시 놓으면 이 좌표와 약 1.2 m(로봇 -> 벽) 차이가 나서
+    #   정상이어도 DISPLACED 가 난다. OK/DISPLACED 를 시험하려면 소화기로 재티칭할 것.
+    #
+    # 소화기 위치에 더 가까운 측정값으로 바꾸려면 표지판 좌표를 잰다:
+    #   ros2 service call /ninjatt/teach_point ninjatt_interfaces/srv/TeachPoint \
+    #     "{point_id: 'fe_9', class_name: 'extinguisher_sign', observe_duration_s: 5.0, append_to_file: true}"
+    #   출력의 '표지판 미검출 - 상대측정 불가' 는 표지판끼리 짝지으려 해서 뜨는 것이라 무시한다.
+    expected_object: {x: -15.32, y: 57.32}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_12"
     name: "12번 소화기"
