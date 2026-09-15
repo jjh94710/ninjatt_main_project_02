@@ -25,23 +25,28 @@ def convert_keras_to_onnx(h5_path, onnx_path):
     try:
         model = keras.models.load_model(h5_path, compile=False)
     except Exception as e:
+        print(f'Error occurred at: 1. {e}')
         sys.exit(1)
 
-    input_spec = (tf.TensorSpec((None, 110, 300, 3), tf.float32, name='input'),)
+    # (09.15) 수정: 110 -> 300
+    input_spec = (tf.TensorSpec((None, 300, 300, 3), tf.float32, name='input'),)
 
     try:
         model_proto, _ = tf2onnx.convert.from_keras(model, input_signature=input_spec, opset=13)
         onnx.save(model_proto, onnx_path)
     except Exception as e:
+        print(f'Error occurred at: 2. {e}')
         sys.exit(1)
 
     try:
         onnx_model = onnx.load(onnx_path)
         onnx.checker.check_model(onnx_model)
     except Exception as e:
+        print(f'Error occurred at: 3. {e}')
         sys.exit(1)
 
 if not os.path.exists('$H5_FILE'):
+    print(f'Error occurred at: 4. {e}')
     sys.exit(1)
     
 convert_keras_to_onnx('$H5_FILE', '$ONNX_FILE')
@@ -52,6 +57,9 @@ if [ ! -f "$ONNX_FILE" ]; then
     exit 1
 fi
 echo "ONNX conversion completed successfully."
+
+# (09.15) 추가
+sleep 5         # 메모리 회수 대기 시간 추가(메모리 정리될 시간 확보)
 
 echo "Building TensorRT engine from ONNX model..."
 python3 -c "
@@ -76,15 +84,20 @@ def build_engine(onnx_path, engine_path):
     profile = builder.create_optimization_profile()
     input_name = network.get_input(0).name
     
-    min_shapes = (1, 110, 300, 3)
-    opt_shapes = (1, 110, 300, 3)
-    max_shapes = (1, 110, 300, 3)
+    # (09.15) 수정: 110 -> 300
+    min_shapes = (1, 300, 300, 3)
+    opt_shapes = (1, 300, 300, 3)
+    max_shapes = (1, 300, 300, 3)
     
     profile.set_shape(input_name, min_shapes, opt_shapes, max_shapes)
 
     config = builder.create_builder_config()
     config.add_optimization_profile(profile)
-    config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)
+    
+    # (09.15) 기존(30) -> 변경(29): 임시 메모리 할당량 축소 {1GB -> 512MB}
+    # config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)
+    config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 29)
+    
     config.set_flag(trt.BuilderFlag.FP16)
     
     try:
@@ -102,6 +115,7 @@ def build_engine(onnx_path, engine_path):
         return None
 
 if not os.path.exists('$ONNX_FILE'):
+    print(f'Error occurred at: 5. {e}')
     sys.exit(1)
     
 build_engine('$ONNX_FILE', '$ENGINE_FILE')
