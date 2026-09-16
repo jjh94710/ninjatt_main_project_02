@@ -10,6 +10,10 @@
 
 stddev_m 이 0.05 m 를 넘으면 관측 자세가 나쁜 것이다.
 로봇을 더 정면으로/가깝게 세우고 다시 티칭할 것.
+
+티칭이 끝나면 vision 추론을 다시 끈다. 검출 화면(rqt_image_view)을 보면서 자세를 잡으려면
+켜 둔 채로 두는 편이 편하므로, 그때는 keep_vision_on 을 켠다.
+  ros2 param set /point_teacher keep_vision_on true
 """
 
 from __future__ import annotations
@@ -67,6 +71,9 @@ class PointTeacher(Node):
                                os.path.expanduser('~/ninjatt_taught_points.yaml'))
         self.declare_parameter('default_duration_s', 5.0)
         self.declare_parameter('min_confidence', 0.45)
+        # 티칭이 끝나도 vision 을 끄지 않는다. rqt_image_view 로 검출 화면을 보면서
+        # 자세를 잡을 때 쓴다. 켜 둔 채로 두면 젯슨 메모리/발열 부담이 있으므로 기본은 false.
+        self.declare_parameter('keep_vision_on', False)
 
         g = self.get_parameter
         self._output = str(g('output_path').value)
@@ -182,7 +189,9 @@ class PointTeacher(Node):
             self._collecting = False
             samples = list(self._samples)
             frames = self._frames
-        self._set_vision(False)
+        # 실행 중에 ros2 param set 으로 바꿀 수 있도록 호출 시점에 읽는다
+        if not bool(self.get_parameter('keep_vision_on').value):
+            self._set_vision(False)
 
         pos, stddev, count = teach_position(samples, class_name, self._min_conf)
 
