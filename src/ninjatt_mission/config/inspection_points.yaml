@@ -82,13 +82,13 @@ inspection_points:
     observe_duration_s: 5.0
     enabled: true
 
-  # ------------------------------------------------------------ 미티칭 3 곳
-  # fe_12, fe_13, fe_14   (fe_5, fe_6, fe_7, fe_8, fe_9 는 2026-09-15 등록)
+  # ------------------------------------------------------------ 미티칭 없음 (2026-09-16 완료)
+  # fe_5~fe_9 는 09-15, fe_12~fe_14 는 09-16 등록. fe_9 / fe_14 는 MISSING 시연 지점.
   #   fe_9 는 MISSING 시연용으로 소화기를 치워 둔 자리라 로봇 도착 위치를 기준으로 뒀다 (아래 주석)
   #   (fe_10/11/15/16 은 소화기가 아니라 비상계단·비상엘리베이터라
   #    waypoints.yaml 에서 STAIR_01/02, ELV_01/02 로 분리했다. 점검지점 아님)
   #
-  # waypoint 만 기록돼 있고 기준값은 아직 재지 않았다. 그래서
+  # 기준값을 아직 안 잰 지점은 이렇게 둔다 (지금은 없다. 지점을 새로 추가할 때 참고).
   #   expected_object: null  -> 로더가 (0,0,0) 으로 채우지 않고 '없음' 으로 둔다
   #   enabled: false         -> 순찰은 이 waypoint 에 가기만 하고 점검하지 않는다
   # 기준값 없이 enabled: true 로 바꾸면 기동 시 [config] 경고가 뜨고,
@@ -218,29 +218,57 @@ inspection_points:
   - id: "fe_12"
     name: "12번 소화기"
     waypoint: "fe_12"
-    expected_sign_offset_m: null
+
+    # 티칭 측정값 (2026-09-16 / 짝지어진 프레임 34 / stddev 0.0001 m) -> 채택 기준 충족.
+    expected_sign_offset_m: 0.1913
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+
+    # 티칭 측정값 (2026-09-16 / stddev 0.0008 m / 샘플 34 / GOOD)
+    # 지도상 서쪽 벽(x 약 -6.1) 약 6 cm 앞이다.
+    # 주의: waypoint fe_12 (-4.74, 33.60) 에서는 이 소화기가 1.6 m 떨어져 있고 진행 방향
+    # 오른쪽으로 1 m 벗어나 있다. 티칭은 로봇을 소화기 쪽으로 옮겨서 했다.
+    # waypoint 자세 그대로면 화면 가장자리라 순찰 때 놓칠 수 있다 -> waypoint 재기록 필요.
+    expected_object: {x: -6.0419, y: 34.5618, z: -0.0114}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_13"
     name: "13번 소화기"
     waypoint: "fe_13"
+
+    # 이 지점은 표지판이 없다 (2026-09-16 현장 확인, 34 프레임 중 표지판 0 건).
+    # -> 상대측정 불가. 절대좌표로만 판정한다. fe_1~fe_4 와 같은 방식이다.
     expected_sign_offset_m: null
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+
+    # 티칭 측정값 (2026-09-16 / stddev 0.0010 m / 샘플 36 / GOOD)
+    # 소화기가 제자리에 있는 정상 상태에서 쟀다.
+    # waypoint(yaw -4도, +x 방향) 정면 약 1.26 m 앞, 지도상 동쪽 벽(x 약 -3.35) 앞이다.
+    expected_object: {x: -3.2740, y: 41.8625, z: -0.0114}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
 
   - id: "fe_14"
     name: "14번 소화기"
     waypoint: "fe_14"
     expected_sign_offset_m: null
     tolerance_rel_m: 0.30
-    expected_object: null         # 미티칭
+    # fe_9 과 같은 MISSING 시연 지점이다. 제자리에 소화기가 없다 (표지판만 있음).
+    # 2026-09-16 소화기로 티칭하면 34 프레임 모두 extinguisher_sign 만 잡히고
+    # fire_extinguisher 는 0 건이라 실패한다.
+    #
+    # 기준 좌표는 소화기 위치가 아니라 2026-09-16 waypoint_goto 로 fe_14 에 도착한
+    # 로봇 위치다 (~/ninjatt_goto_results.csv, 도착 위치오차 0.197 m, 방향오차 10.9도).
+    # z 는 판정에 쓰지 않아 뺐다.
+    # MISSING 판정에는 이 좌표 반경 3 m 안에 소화기가 있는지만 쓰이므로 결과가 같다.
+    #   반경 3 m 안에 소화기 없음 + 표지판 보임 -> MISSING (inspection_judge.py 171 행)
+    #   가장 가까운 다른 소화기는 fe_13 으로 14.9 m, fe_9 자리는 11.4 m 떨어져 있다.
+    # 주의: 여기에 소화기를 다시 놓으면 벽(x 약 -4.95)과 이 좌표가 약 1.1 m 차이라
+    #   정상이어도 DISPLACED 가 난다. OK/DISPLACED 를 시험하려면 소화기로 재티칭할 것.
+    #   표지판 좌표로 바꾸면 더 정확하다 (fe_9 주석의 class_name 예시 참고).
+    expected_object: {x: -3.8837, y: 56.7761}
     tolerance_m: 0.30
     observe_duration_s: 5.0
-    enabled: false                # 티칭 후 true
+    enabled: true
