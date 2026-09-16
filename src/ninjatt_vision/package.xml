@@ -10,11 +10,14 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>message_filters</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>tf2_geometry_msgs</exec_depend>
   <exec_depend>ninjatt_interfaces</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <!-- elevator_exit_detector: tensorrt / pycuda 는 JetPack 에서 온다 (rosdep 키 없음) -->
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

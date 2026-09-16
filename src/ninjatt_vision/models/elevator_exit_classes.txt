@@ -1,0 +1,3 @@
+elevator
+emergency_exit
+other
