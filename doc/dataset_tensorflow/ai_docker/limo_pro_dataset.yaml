@@ -1,0 +1,14 @@
+path: None
+train: images/train
+val: images/val
+test: ''
+nc: 8
+names:
+- speed_up
+- slow_down
+- turn_right
+- Crosswalk
+- Red_light
+- Green_light
+- Yellow_light
+- Crossing_gate
