@@ -59,8 +59,11 @@ class ElevatorExitDetector(Node):
         super().__init__('elevator_exit_detector')
 
         models_dir = os.path.join(get_package_share_directory('ninjatt_vision'), 'models')
+        # 팀이 쓰는 모델 파일 이름이 dl_drive.* 다 (WEGO 차선 예제 코드에서 시작해
+        # 이름만 그대로 남았고, 실제 내용은 시설물 적치물 이진 분류기다).
+        # 2026-09-16 학습본: 입력 300x300 BGR 0~255, 출력 sigmoid 1개 = blocked 확률.
         self.declare_parameter('engine_path',
-                               os.path.join(models_dir, 'facility_blockage.engine'))
+                               os.path.join(models_dir, 'dl_drive.engine'))
         self.declare_parameter('classes_path',
                                os.path.join(models_dir, 'facility_blockage_classes.txt'))
         # 학습 코드가 cv2.imread 로 읽었으면 BGR, load_img/image_dataset 이면 RGB 다.
