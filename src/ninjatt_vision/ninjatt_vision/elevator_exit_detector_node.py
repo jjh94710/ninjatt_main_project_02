@@ -46,6 +46,8 @@ SENSOR_QOS = QoSProfile(
 )
 
 LABEL_COLORS_BGR = {
+    'clear': (0, 200, 0),
+    'blocked': (0, 0, 255),
     'elevator': (255, 160, 0),
     'emergency_exit': (0, 200, 0),
 }
@@ -57,9 +59,13 @@ class ElevatorExitDetector(Node):
         super().__init__('elevator_exit_detector')
 
         models_dir = os.path.join(get_package_share_directory('ninjatt_vision'), 'models')
-        self.declare_parameter('engine_path', os.path.join(models_dir, 'elevator_exit.engine'))
+        self.declare_parameter('engine_path',
+                               os.path.join(models_dir, 'facility_blockage.engine'))
         self.declare_parameter('classes_path',
-                               os.path.join(models_dir, 'elevator_exit_classes.txt'))
+                               os.path.join(models_dir, 'facility_blockage_classes.txt'))
+        # 학습 코드가 cv2.imread 로 읽었으면 BGR, load_img/image_dataset 이면 RGB 다.
+        # facility_blockage 는 cv2.imread 라서 기본값이 BGR 이다.
+        self.declare_parameter('model_input_bgr', True)
         self.declare_parameter('color_topic', '/camera/color/image_raw')
         self.declare_parameter('result_topic', '/ninjatt/vision/elevator_exit/result')
         self.declare_parameter('stable_topic', '/ninjatt/vision/elevator_exit/stable')
@@ -78,6 +84,7 @@ class ElevatorExitDetector(Node):
         self._vote_min_ratio = float(p('vote_min_ratio').value)
         self._min_period = 1.0 / max(1e-3, float(p('max_rate_hz').value))
         self._publish_debug = bool(p('publish_debug_image').value)
+        self._input_bgr = bool(p('model_input_bgr').value)
         self._votes: deque = deque(maxlen=max(1, int(p('vote_window').value)))
 
         self._bridge = CvBridge()
@@ -105,10 +112,10 @@ class ElevatorExitDetector(Node):
         try:
             with open(classes_path, encoding='utf-8') as f:
                 classes = [line.strip() for line in f if line.strip()]
-            clf = TrtClassifier(engine_path)
+            clf = TrtClassifier(engine_path, num_classes=len(classes))
             if clf.num_classes != len(classes):
                 raise RuntimeError('클래스 파일은 %d 개인데 engine 출력은 %d 개다'
-                                   % (len(classes), clf.num_classes))
+                                   % (len(classes), clf.output_size))
             # 첫 추론이 느리므로 기동 시점에 한 번 돌려 둔다
             t0 = time.monotonic()
             clf.infer(np.zeros((clf.height, clf.width, 3), dtype=np.float32))
@@ -125,9 +132,9 @@ class ElevatorExitDetector(Node):
         self._clf = clf
         self._classes = classes
         self.get_logger().info(
-            '모델 로드: %s / 입력 %dx%d %s / classes=%s / warmup %.0f ms'
+            '모델 로드: %s / 입력 %dx%d %s %s / 출력 %d / classes=%s / warmup %.0f ms'
             % (engine_path, clf.width, clf.height, 'NCHW' if clf.nchw else 'NHWC',
-               classes, warmup_ms))
+               'BGR' if self._input_bgr else 'RGB', clf.output_size, classes, warmup_ms))
 
     # ------------------------------------------------------------------ 켜기/끄기
     def _on_enable(self, req, res):
@@ -163,8 +170,9 @@ class ElevatorExitDetector(Node):
         self._last_infer = now
 
         try:
-            rgb = self._bridge.imgmsg_to_cv2(msg, desired_encoding='rgb8')
-            probs = self._clf.infer(preprocess(rgb, self._clf.height, self._clf.width))
+            bgr = self._bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            probs = self._clf.infer(preprocess(bgr, self._clf.height, self._clf.width,
+                                               model_expects_bgr=self._input_bgr))
         except Exception as exc:  # noqa: BLE001
             self.get_logger().error('분류 실패: %s' % exc, throttle_duration_sec=5.0)
             return
@@ -180,10 +188,10 @@ class ElevatorExitDetector(Node):
                 self._stable_pub.publish(String(data='%s,%.2f' % stable))
 
         if self._publish_debug and self._debug_pub.get_subscription_count() > 0:
-            self._debug_pub.publish(self._draw(rgb, msg, probs, label, conf, stable))
+            self._debug_pub.publish(self._draw(bgr, msg, probs, label, conf, stable))
 
-    def _draw(self, rgb, msg: Image, probs, label, conf, stable) -> Image:
-        img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    def _draw(self, bgr, msg: Image, probs, label, conf, stable) -> Image:
+        img = bgr.copy()
         font = cv2.FONT_HERSHEY_SIMPLEX
         bar_h = 64 + 22 * len(self._classes)
         cv2.rectangle(img, (0, 0), (img.shape[1], bar_h), (0, 0, 0), thickness=-1)

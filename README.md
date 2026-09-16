@@ -48,6 +48,23 @@ std 0.2~0.4 m (최악 0.93 m) 로, 판정 허용오차 0.30 m 를 위치추정 �
 | `UNCERTAIN` | depth 무효 / 관측 프레임 부족 / localization 불량(2순위 판정 시) | 순찰 끝에 **자동 재방문** |
 | `SKIPPED` | Nav2 도달 실패 | 기록 후 다음 지점 계속 |
 
+## 시설물 점검 (비상계단 / 비상엘리베이터)
+
+소화기 외에 `STAIR_*`, `ELV_*` waypoint 에서는 **문 앞이 적치물로 막혔는가**를 점검한다.
+비상구·비상엘리베이터 앞 적치는 그 자체가 안전 위반이므로 이것만으로 점검이 성립한다.
+
+시설물 종류는 waypoint 로 이미 아는 정보라 비전에 묻지 않는다. 비전(TensorFlow 이진 분류기,
+`ninjatt_vision` elevator_exit 노드)은 정상(`clear`) / 비정상(`blocked`) 두 가지만 답하고,
+`facility_inspector` 가 관측 구간의 다수결로 판정한다.
+
+    clear  다수  -> OK          정상 안내음
+    blocked 다수 -> BLOCKED     음성 경고 + 사진 저장 + 리포트 기록
+    갈리거나 프레임 부족 -> UNCERTAIN  순찰 끝에 자동 재방문
+
+지점 정의는 `ninjatt_mission/config/facility_points.yaml` 이고, 분류 모델이 검증되기 전까지는
+`enabled: false` 로 두어 순찰이 지나가기만 한다. 실행은 `mission.launch.py enable_facility:=true`.
+demo 경로는 `facility_tour` trajectory 다.
+
 ## 패키지 구조
 
 | 패키지 | 빌드 | 역할 |
@@ -86,6 +103,7 @@ std 0.2~0.4 m (최악 0.93 m) 로, 판정 허용오차 0.30 m 를 위치추정 �
 |---|---|---|
 | `/patrol` | `Patrol` | mission_manager |
 | `/inspect_point` | `InspectPoint` | inspector |
+| `/inspect_facility` | `InspectPoint` | facility_inspector |
 | `/navigate_to_pose` | `NavigateToPose` | Nav2 |
 
 ## 빌드

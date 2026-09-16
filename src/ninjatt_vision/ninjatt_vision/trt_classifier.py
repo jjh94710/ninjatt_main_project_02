@@ -3,13 +3,20 @@
 ROS 에 의존하지 않는다. scripts/export_elevator_exit_trt.sh 의 검증 단계가
 노드와 똑같은 추론 코드를 쓰도록 노드에서 분리했다.
 
-입력 규약 (scripts/train_elevator_exit.py 와 일치해야 한다)
-  * RGB, 0~255 float32 그대로 넣는다.
-    정규화(mobilenet_v2.preprocess_input)는 모델 그래프 안에 들어 있다.
-    여기서 /255 나 -1~1 정규화를 한 번 더 하면 결과가 전부 틀어진다.
-  * 크기는 engine 입력 크기(학습 IMG_SIZE = 160).
-    학습의 image_dataset_from_directory 가 종횡비를 무시하고 bilinear 로 늘려 맞추므로
-    여기서도 자르지 않고 늘려서 맞춘다.
+입력 규약 (학습 코드와 반드시 일치해야 한다. 어긋나면 결과가 조용히 틀어진다)
+  * 0~255 float32 그대로 넣는다. 정규화는 모델 그래프 안에 있다
+    (facility_blockage 는 Rescaling, elevator_exit_classifier 는 preprocess_input).
+    여기서 /255 를 한 번 더 하면 안 된다.
+  * 채널 순서는 학습 코드를 따른다.
+    train_tensorflow_*.ipynb 는 cv2.imread 라서 BGR,
+    image_dataset_from_directory / load_img 는 RGB 다.
+  * 크기는 engine 입력 크기. 학습이 cv2.resize / image_dataset_from_directory 로
+    종횡비를 무시하고 늘려 맞추므로 여기서도 자르지 않고 늘린다.
+
+출력
+  * 클래스 수만큼 나오면 softmax 확률로 본다.
+  * 값이 1개면 sigmoid 이진 분류로 보고 [1-p, p] 로 펼친다.
+    이때 클래스 파일의 두 번째 줄이 p 에 해당하는 클래스다 (학습 라벨 1.0 쪽).
 """
 
 from __future__ import annotations
@@ -21,15 +28,30 @@ import cv2
 import numpy as np
 
 
-def preprocess(rgb: np.ndarray, height: int, width: int) -> np.ndarray:
-    """카메라 RGB 프레임 -> 모델 입력 (H, W, 3) float32, 0~255."""
-    resized = cv2.resize(rgb, (width, height), interpolation=cv2.INTER_LINEAR)
-    return resized.astype(np.float32)
+def preprocess(image_bgr: np.ndarray, height: int, width: int,
+               model_expects_bgr: bool = True) -> np.ndarray:
+    """카메라 BGR 프레임 -> 모델 입력 (H, W, 3) float32, 0~255.
+
+    model_expects_bgr 가 False 면 RGB 로 뒤집는다 (학습 코드가 RGB 로 읽은 경우).
+    """
+    resized = cv2.resize(image_bgr, (width, height), interpolation=cv2.INTER_LINEAR)
+    if not model_expects_bgr:
+        resized = resized[:, :, ::-1]
+    return np.ascontiguousarray(resized, dtype=np.float32)
 
 
-def to_probabilities(output: np.ndarray) -> np.ndarray:
-    """출력이 이미 softmax 면 그대로, logits 면 softmax 를 적용한다."""
+def to_probabilities(output: np.ndarray, num_classes: int = 0) -> np.ndarray:
+    """모델 출력 -> 클래스 확률.
+
+    값이 1개인데 클래스가 2개면 sigmoid 이진 분류로 보고 [1-p, p] 로 펼친다.
+    이미 softmax 면 그대로 두고, logits 면 softmax 를 적용한다.
+    """
     out = np.asarray(output, dtype=np.float64).reshape(-1)
+    if out.size == 1 and num_classes == 2:
+        p = float(out[0])
+        if not 0.0 <= p <= 1.0:          # sigmoid 가 모델 밖에 있는 경우
+            p = 1.0 / (1.0 + np.exp(-p))
+        return np.array([1.0 - p, p])
     if np.all(out >= 0.0) and abs(float(out.sum()) - 1.0) < 1e-2:
         return out
     e = np.exp(out - out.max())
@@ -63,7 +85,7 @@ class TrtClassifier:
     infer() 는 생성한 스레드에서 불러야 한다 (rclpy 기본 단일 스레드 executor 면 만족).
     """
 
-    def __init__(self, engine_path: str) -> None:
+    def __init__(self, engine_path: str, num_classes: int = 0) -> None:
         import pycuda.autoinit  # noqa: F401  (CUDA 컨텍스트 생성)
         import pycuda.driver as cuda
         import tensorrt as trt
@@ -112,7 +134,10 @@ class TrtClassifier:
 
         self.input_shape = in_shape
         self.output_shape = out_shape
-        self.num_classes = int(np.prod(out_shape))
+        self.output_size = int(np.prod(out_shape))
+        # 출력이 1개면 sigmoid 이진 분류다. 클래스 수는 클래스 파일이 알려준다.
+        self.num_classes = num_classes if (self.output_size == 1 and num_classes == 2) \
+            else self.output_size
 
         self._h_in = cuda.pagelocked_empty(int(np.prod(in_shape)), dtype=np.float32)
         self._h_out = cuda.pagelocked_empty(int(np.prod(out_shape)), dtype=np.float32)
@@ -124,7 +149,7 @@ class TrtClassifier:
         self._bindings[names.index(out_name)] = int(self._d_out)
 
     def infer(self, image_hwc: np.ndarray) -> np.ndarray:
-        """(H, W, 3) RGB 0~255 float32 -> 클래스 확률 (num_classes,)."""
+        """(H, W, 3) 0~255 float32 (채널 순서는 학습과 동일) -> 클래스 확률."""
         x = np.asarray(image_hwc, dtype=np.float32)
         if x.shape != (self.height, self.width, 3):
             raise ValueError('입력 크기 %s 가 engine 입력 (%d, %d, 3) 과 다르다'
@@ -136,4 +161,4 @@ class TrtClassifier:
         if not self._context.execute_v2(self._bindings):
             raise RuntimeError('TensorRT execute_v2 실패')
         self._cuda.memcpy_dtoh(self._h_out, self._d_out)
-        return to_probabilities(self._h_out)
+        return to_probabilities(self._h_out, self.num_classes)

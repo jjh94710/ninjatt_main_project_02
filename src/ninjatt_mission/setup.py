@@ -26,6 +26,7 @@ setup(
         'console_scripts': [
             'mission_manager = ninjatt_mission.mission_manager_node:main',
             'inspector = ninjatt_mission.inspector_node:main',
+            'facility_inspector = ninjatt_mission.facility_inspector_node:main',
             'point_teacher = ninjatt_mission.point_teacher_node:main',
             'waypoint_recorder = ninjatt_mission.waypoint_recorder:main',
             'waypoint_goto = ninjatt_mission.waypoint_goto:main',

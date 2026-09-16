@@ -4,6 +4,11 @@
   IDLE -> PATROL_START -> [NAV_TO_POINT -> ALIGN -> OBSERVE/JUDGE -> LOG_RESULT] xN
        -> RECHECK(이상/불확실 지점 재방문) -> RETURN_HOME -> REPORT -> IDLE
 
+점검 대상은 두 가지다. waypoint 이름으로 갈린다.
+  소화기 점검지점 (inspection_points.yaml)  -> inspect_point   서버가 좌표로 판정
+  시설물 점검지점 (facility_points.yaml)    -> inspect_facility 서버가 적치물 여부로 판정
+둘 다 아니면 단순 경유점이라 지나간다. 결과 타입이 같아 리포트/재점검 경로는 하나다.
+
 설계 원칙
   * 한 지점이 실패해도 순찰은 멈추지 않는다. SKIPPED 로 기록하고 다음 지점으로 간다.
   * Cancel 요청 시 Nav2 goal 을 취소하고 즉시 정지한다. (필수 시험 T-013)
@@ -50,6 +55,7 @@ class MissionManager(Node):
         self.declare_parameter('waypoints_file', '')
         self.declare_parameter('inspection_points_file', '')
         self.declare_parameter('trajectories_file', '')
+        self.declare_parameter('facility_points_file', '')
         self.declare_parameter('report_dir', '~/ninjatt_reports')
         self.declare_parameter('nav_timeout_s', 90.0)
         self.declare_parameter('nav_retry_count', 3)
@@ -71,7 +77,8 @@ class MissionManager(Node):
 
         self._registry = load_registry(str(g('waypoints_file').value),
                                        str(g('inspection_points_file').value),
-                                       str(g('trajectories_file').value))
+                                       str(g('trajectories_file').value),
+                                       str(g('facility_points_file').value))
         for err in self._registry.validate():
             self.get_logger().warn('[config] %s' % err)
 
@@ -82,6 +89,9 @@ class MissionManager(Node):
                                  callback_group=self._cb)
         self._inspect = ActionClient(self, InspectPoint, 'inspect_point',
                                      callback_group=self._cb)
+        # 시설물(비상계단/엘리베이터) 점검. 액션 타입은 같고 서버만 다르다.
+        self._inspect_fac = ActionClient(self, InspectPoint, 'inspect_facility',
+                                         callback_group=self._cb)
         # Nav2 behavior_server 의 BackUp 동작 (nav2_params.yaml behavior_plugins 에 backup 포함)
         self._backup = ActionClient(self, BackUp, 'backup', callback_group=self._cb)
 
@@ -236,10 +246,16 @@ class MissionManager(Node):
         self.get_logger().warn('Nav2 실패 status=%d (%s)' % (status, wp_name))
         return 'fail'
 
-    def _inspect_point(self, point_id: str, goal_handle):
-        """InspectPoint 액션 호출. 결과 ExtinguisherStatus 또는 None."""
-        if not self._inspect.wait_for_server(timeout_sec=5.0):
-            self.get_logger().error('inspect_point 서버 없음')
+    def _inspect_point(self, point_id: str, goal_handle,
+                       client=None, server_name: str = 'inspect_point'):
+        """InspectPoint 액션 호출. 결과 ExtinguisherStatus 또는 None.
+
+        소화기는 inspect_point, 시설물은 inspect_facility 서버를 쓴다.
+        타입이 같아 호출 코드는 하나로 쓴다.
+        """
+        cli = client or self._inspect
+        if not cli.wait_for_server(timeout_sec=5.0):
+            self.get_logger().error('%s 서버 없음' % server_name)
             return None
 
         goal = InspectPoint.Goal()
@@ -247,7 +263,7 @@ class MissionManager(Node):
         goal.observe_duration_s = 0.0        # config 값 사용
         goal.save_image_on_abnormal = True
 
-        send_future = self._inspect.send_goal_async(goal)
+        send_future = cli.send_goal_async(goal)
         handle = self._spin_future(send_future, 5.0)
         if handle is None or not handle.accepted:
             return None
@@ -264,6 +280,12 @@ class MissionManager(Node):
             time.sleep(0.05)
 
         return result_future.result().result.result
+
+    def _inspect_facility(self, point_id: str, goal_handle):
+        """시설물(비상계단/엘리베이터) 앞 적치물 점검. 결과 ExtinguisherStatus 또는 None."""
+        return self._inspect_point(point_id, goal_handle,
+                                   client=self._inspect_fac,
+                                   server_name='inspect_facility')
 
     def _back_off(self, goal_handle) -> None:
         """막혔을 때 짧게 후진해 경로를 다시 잡을 공간을 만든다.
@@ -349,7 +371,10 @@ class MissionManager(Node):
             self._index = i + 1
             self._progress = int(100 * (i + 1) / max(1, len(sequence)))
             point = self._registry.point_at(wp_name)
-            self._current_point = point.point_id if point else ''
+            # 소화기 점검지점이 아니면 시설물 점검지점인지 본다 (둘 다 아니면 단순 경유점).
+            facility = self._registry.facility_at(wp_name) if point is None else None
+            target = point or facility
+            self._current_point = target.point_id if target else ''
 
             feedback.current_point_id = self._current_point
             feedback.point_index = self._index
@@ -362,24 +387,27 @@ class MissionManager(Node):
                 if goal_handle.is_cancel_requested:
                     return self._on_cancel(goal_handle, result, statuses,
                                            started_at, t0, req.trajectory_name)
-                if point is not None:
-                    statuses.append(self._skipped(point.point_id, point.name))
+                if target is not None:
+                    statuses.append(self._skipped(target.point_id, target.name))
                     self._say('nav_failed')
                 continue
 
-            if point is None:          # 단순 경유점
+            if target is None:          # 단순 경유점
                 continue
 
-            self._set_state(MissionState.ALIGN, point.point_id)
+            self._set_state(MissionState.ALIGN, target.point_id)
             time.sleep(self._settle)   # 흔들림이 멎어야 depth 가 안정된다
 
-            self._set_state(MissionState.OBSERVE, point.point_id)
-            st = self._inspect_point(point.point_id, goal_handle)
+            self._set_state(MissionState.OBSERVE, target.point_id)
+            if point is not None:
+                st = self._inspect_point(point.point_id, goal_handle)
+            else:
+                st = self._inspect_facility(facility.point_id, goal_handle)
             if st is None:
                 if goal_handle.is_cancel_requested:
                     return self._on_cancel(goal_handle, result, statuses,
                                            started_at, t0, req.trajectory_name)
-                st = self._skipped(point.point_id, point.name)
+                st = self._skipped(target.point_id, target.name)
 
             self._set_state(MissionState.LOG_RESULT, st.status_name)
             statuses.append(st)
@@ -388,7 +416,7 @@ class MissionManager(Node):
                 self._say('alert_abnormal')
                 self.get_logger().warn('이상 감지 [%s] %s' % (st.point_id, st.note))
             elif st.status == ExtinguisherStatus.STATUS_UNCERTAIN:
-                recheck_ids.append(point.point_id)
+                recheck_ids.append(target.point_id)
 
         # ------------------------------------------------------ 재점검
         if req.recheck_abnormal and recheck_ids and not goal_handle.is_cancel_requested:
@@ -396,12 +424,15 @@ class MissionManager(Node):
             self._say('recheck_start')
             for pid in recheck_ids:
                 point = self._registry.points.get(pid)
-                if point is None or goal_handle.is_cancel_requested:
+                facility = self._registry.facilities.get(pid) if point is None else None
+                target = point or facility
+                if target is None or goal_handle.is_cancel_requested:
                     continue
-                if not self._goto(point.waypoint, goal_handle):
+                if not self._goto(target.waypoint, goal_handle):
                     continue
                 time.sleep(self._settle)
-                st = self._inspect_point(pid, goal_handle)
+                st = (self._inspect_point(pid, goal_handle) if point is not None
+                      else self._inspect_facility(pid, goal_handle))
                 if st is None:
                     continue
                 # 재점검 결과로 기존 결과를 교체한다
