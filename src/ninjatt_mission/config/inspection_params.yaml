@@ -59,3 +59,17 @@ point_teacher:
     vision_enable_service: "/ninjatt/vision/enable"
     default_duration_s: 5.0
     min_confidence: 0.45
+
+facility_inspector:
+  ros__parameters:
+    result_topic: "/ninjatt/vision/elevator_exit/result"
+    classifier_enable_service: "/ninjatt/vision/elevator_exit/enable"
+    color_topic: "/camera/color/image_raw"
+    default_observe_duration_s: 4.0
+    warmup_s: 0.5               # 분류기 ON 직후 첫 프레임 지연 흡수
+    # 분류기 기본 5 Hz 기준 4 초면 약 20 프레임. 신뢰도 미달(unknown) 프레임을 빼고도
+    # 6 프레임은 남아야 판정한다.
+    min_frames: 6
+    min_ratio: 0.6              # 다수결 기준. 이보다 애매하면 UNCERTAIN 으로 재방문
+    blocked_label: "blocked"    # elevator_exit_classes.txt 의 비정상 클래스 이름
+    unknown_label: "unknown"    # 분류기가 신뢰도 미달일 때 내는 라벨

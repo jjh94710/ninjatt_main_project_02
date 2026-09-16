@@ -19,8 +19,9 @@
 #   CONDA_ENV=dl_env   TensorFlow/tf2onnx 가 있는 conda 환경. none 이면 conda 없이 python3
 #   FP32=1             FP16 대신 FP32 engine (3단계 차이가 크게 나올 때)
 #
-# dl_ros2_application/script/tf_to_trt.sh 는 차선 주행 모델(입력 110x300, 출력 1개 회귀) 전용이다.
-# 이 분류 모델에는 쓰면 안 된다.
+# 참고: dl_images 로 학습한 300x300 모델(facility_blockage.h5)은 팀이 쓰던
+#   dl_ros2_application/script/tf_to_trt.sh 로 변환한다 (입력 크기가 300x300 으로 맞춰져 있다).
+#   이 스크립트는 입력 크기를 모델에서 읽고 Keras 결과와 대조까지 하므로, 확인이 필요할 때 쓴다.
 
 set -o pipefail
 
@@ -200,7 +201,7 @@ ref = np.load(os.environ['REF_PATH'])
 with open(os.environ['CLASSES_PATH'], encoding='utf-8') as f:
     classes = [line.strip() for line in f if line.strip()]
 
-clf = TrtClassifier(os.environ['ENGINE_PATH'])
+clf = TrtClassifier(os.environ['ENGINE_PATH'], num_classes=len(classes))
 print('engine 입력 %s (%s) / 출력 %s'
       % (clf.input_shape, 'NCHW' if clf.nchw else 'NHWC', clf.output_shape))
 
