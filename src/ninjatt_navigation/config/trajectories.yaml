@@ -3,32 +3,42 @@
 # 소화기 = fe_* (12개), 시설물 = STAIR_*/ELV_* (YOLO 검출 대상 아님, 통과만).
 # full_patrol 순서는 좌표 기반 세르펜타인(동쪽 상행 -> 서쪽 하행)이다.
 # 실제 지도에서 벽 때문에 되돌이가 생기면 순서를 조정할 것.
+#
+# PASS_* 는 점검하지 않는 경유점이다 (waypoints.yaml 참고).
+# WP_HOME·fe_1 이 있는 방과 복도를 오갈 때마다 통로 가운데를 지나게 넣었다.
+#   방 -> 복도: PASS_1_OUT, PASS_2_OUT     복도 -> 방: PASS_2_IN, PASS_1_IN
+# 순찰이 끝나면 미션이 WP_HOME 으로 복귀하므로, 복도에서 끝나는 경로는 끝에 PASS_2_IN, PASS_1_IN 을 붙였다.
+# 단, UNCERTAIN 재점검은 sequence 뒤에 따로 돌아서 이 경유점을 거치지 않는다.
 
 trajectories:
   test_tour:
     description: "시험용 3지점 순회 (T-002 / T-003 반복시험)"
-    sequence: [fe_1, fe_2, fe_3]
+    sequence: [fe_1, PASS_1_OUT, PASS_2_OUT, fe_2, fe_3, PASS_2_IN, PASS_1_IN]
 
   full_patrol:
     description: "전체 순찰 - 소화기 12곳. 동쪽 라인 상행 후 서쪽 라인 하행"
-    sequence: [fe_2, fe_1, fe_3, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7, fe_4]
+    sequence: [PASS_1_OUT, PASS_2_OUT, fe_2, PASS_2_IN, PASS_1_IN, fe_1, PASS_1_OUT, PASS_2_OUT,
+               fe_3, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7, fe_4, PASS_2_IN, PASS_1_IN]
 
   test_fe5_fe12:
     description: "미검출 반복 지점 재시험 (09-17 순찰에서 fe_5 1/2, fe_12 0/2 검출)"
-    sequence: [fe_5, fe_12]
+    sequence: [PASS_1_OUT, PASS_2_OUT, fe_5, fe_12, PASS_2_IN, PASS_1_IN]
 
   zone_lower:
     description: "하부 구역 소화기 (y < 12)"
-    sequence: [fe_2, fe_1, fe_3, fe_4]
+    sequence: [PASS_1_OUT, PASS_2_OUT, fe_2, PASS_2_IN, PASS_1_IN, fe_1, PASS_1_OUT, PASS_2_OUT,
+               fe_3, fe_4, PASS_2_IN, PASS_1_IN]
 
   zone_upper:
     description: "상부 구역 소화기 (y > 15)"
-    sequence: [fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7]
+    sequence: [PASS_1_OUT, PASS_2_OUT, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7,
+               PASS_2_IN, PASS_1_IN]
 
   facility_tour:
     description: "비상계단/엘리베이터 도달성 확인 경유 (점검 아님)"
-    sequence: [STAIR_01, ELV_01, ELV_02, STAIR_02]
+    sequence: [PASS_1_OUT, PASS_2_OUT, STAIR_01, ELV_01, ELV_02, STAIR_02, PASS_2_IN, PASS_1_IN]
 
+  # 어디서든 바로 돌아오는 용도라 경유점을 넣지 않았다 (이미 방 안이면 복도로 나갔다 들어오게 된다).
   return_home:
     description: "즉시 복귀 - 대기·충전 위치"
     sequence: [WP_HOME]
