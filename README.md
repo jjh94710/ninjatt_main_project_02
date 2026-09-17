@@ -142,6 +142,11 @@ demo 경로는 `facility_tour` trajectory 다.
     sudo systemctl daemon-reload && sudo systemctl enable --now ninjatt-patrol
     journalctl -u ninjatt-patrol -f
 
+    # 음성 볼륨 (HDMI 에는 볼륨이 없어 softvol 장치를 쓴다. 한 번만)
+    cat src/ninjatt_audio/alsa/asoundrc >> ~/.asoundrc
+    aplay -D ninjatt_speaker src/ninjatt_audio/sounds/alert_abnormal.wav
+    amixer -c 1 sset 'NinjaTT Speaker' 180 && sudo alsactl store
+
     # 순찰 시작
     ros2 action send_goal /patrol ninjatt_interfaces/action/Patrol \
         "{trajectory_name: 'full_patrol', recheck_abnormal: true}" --feedback

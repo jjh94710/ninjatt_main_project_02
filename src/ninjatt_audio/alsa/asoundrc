@@ -1,0 +1,25 @@
+# NinjaTT 음성 출력 장치 (ninjatt_audio 의 alsa_device 기본값 ninjatt_speaker)
+#
+# HDMI(카드 1, 장치 3 = LIMO 모니터 스피커)에는 볼륨 조절 항목이 없어서
+# softvol 로 "NinjaTT Speaker" 볼륨을 붙인다. 로봇 wego 계정에 한 번 설치한다.
+#   cat src/ninjatt_audio/alsa/asoundrc >> ~/.asoundrc
+#   aplay -D ninjatt_speaker src/ninjatt_audio/sounds/alert_abnormal.wav   # 이때 볼륨 항목이 생긴다
+#   amixer -c 1 sset 'NinjaTT Speaker' 180
+#   sudo alsactl store                                                     # 재부팅 후에도 유지
+#
+# 값은 0~255 가 -51~0 dB 에 고르게 대응한다. 180 은 약 -15 dB (2026-09-17 로봇에서 들어보고 정함).
+# 102(40%) 는 약 -31 dB 라 거의 들리지 않는다.
+
+# NinjaTT 음성 출력: HDMI(카드 1, 장치 3)에 소프트웨어 볼륨을 붙인다
+pcm.ninjatt_speaker {
+    type plug
+    slave.pcm "ninjatt_softvol"
+}
+pcm.ninjatt_softvol {
+    type softvol
+    slave.pcm "plughw:1,3"
+    control {
+        name "NinjaTT Speaker"
+        card 1
+    }
+}

@@ -7,6 +7,10 @@
   1) sounds/<key>.wav 가 있으면 aplay 로 재생
   2) 없으면 config 의 문구를 TTS(espeak-ng) 로 읽는다
 
+출력 장치는 ~/.asoundrc 의 ninjatt_speaker 다 (alsa/asoundrc 참고).
+HDMI(카드 1, 장치 3)에는 볼륨 조절이 없어서 소프트웨어 볼륨을 붙였다.
+그 설정이 없는 로봇에서는 plughw:1,3 으로 한 번 더 시도한다.
+
 Wi-Fi 없이 동작해야 하므로 클라우드 TTS 는 쓰지 않는다. (필수 요건 6)
 """
 
@@ -21,6 +25,9 @@ import tempfile
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+
+# LIMO 모니터 내장 스피커: Jetson HDMI card 1 / device 3 (볼륨 없이 원음 크기)
+FALLBACK_DEVICE = 'plughw:1,3'
 
 DEFAULT_PHRASES = {
     'patrol_start': '소화기 순찰을 시작합니다',
@@ -48,11 +55,13 @@ class AudioNode(Node):
         self.declare_parameter('tts_enabled', True)
         self.declare_parameter('tts_voice', 'ko')
         self.declare_parameter('tts_speed', 150)
+        self.declare_parameter('alsa_device', 'ninjatt_speaker')
 
         self._sounds_dir = str(self.get_parameter('sounds_dir').value)
         self._tts = bool(self.get_parameter('tts_enabled').value)
         self._voice = str(self.get_parameter('tts_voice').value)
         self._speed = int(self.get_parameter('tts_speed').value)
+        self._device = str(self.get_parameter('alsa_device').value)
 
         self._has_aplay = shutil.which('aplay') is not None
         self._has_espeak = shutil.which('espeak-ng') is not None
@@ -71,6 +80,16 @@ class AudioNode(Node):
             return
         threading.Thread(target=self._play, args=(key,), daemon=True).start()
 
+    def _aplay(self, wav: str) -> None:
+        """볼륨 장치로 재생하고, 실패하면(.asoundrc 없음 등) HDMI 장치로 다시 낸다."""
+        for device in dict.fromkeys([self._device, FALLBACK_DEVICE]):
+            result = subprocess.run(['aplay', '-D', device, '-q', wav],
+                                    timeout=15, check=False)
+            if result.returncode == 0:
+                return
+            self.get_logger().warn('aplay 실패 (device=%s)' % device)
+        raise RuntimeError('모든 출력 장치에서 재생 실패')
+
     def _play(self, key: str) -> None:
         # 겹쳐 재생하면 알아들을 수 없다. 재생 중이면 건너뛴다.
         if not self._busy.acquire(blocking=False):
@@ -79,9 +98,7 @@ class AudioNode(Node):
         try:
             wav = os.path.join(self._sounds_dir, key + '.wav') if self._sounds_dir else ''
             if wav and os.path.exists(wav) and self._has_aplay:
-                # TTS 와 같은 장치로 낸다. 기본 장치는 LIMO 스피커가 아닐 수 있다.
-                subprocess.run(['aplay', '-D', 'plughw:1,3', '-q', wav],
-                               timeout=15, check=False)
+                self._aplay(wav)
                 return
 
             # if self._tts and self._has_espeak:
@@ -117,19 +134,7 @@ class AudioNode(Node):
                         check=True
                     )
 
-                    # LIMO 모니터 내장 스피커:
-                    # Jetson HDMI card 1 / device 3
-                    subprocess.run(
-                        [
-                            'aplay',
-                            '-D',
-                            'plughw:1,3',
-                            '-q',
-                            tts_wav_path
-                        ],
-                        timeout=15,
-                        check=True
-                    )
+                    self._aplay(tts_wav_path)
 
                 finally:
                     if os.path.exists(tts_wav_path):
