@@ -3,6 +3,8 @@
 # 소화기 = fe_* (12개), 시설물 = STAIR_*/ELV_* (YOLO 검출 대상 아님, 통과만).
 # full_patrol 순서는 좌표 기반 세르펜타인(동쪽 상행 -> 서쪽 하행)이다.
 # 실제 지도에서 벽 때문에 되돌이가 생기면 순서를 조정할 것.
+# fe_1 과 fe_2 가 함께 있는 경로는 WP_HOME 과 같은 방에 있는 fe_1 을 먼저 점검하고 나간다
+# (2026-09-17). fe_2 를 먼저 하면 fe_1 때문에 방에 다시 들어갔다 나와야 했다.
 #
 # PASS_* 는 점검하지 않는 경유점이다 (waypoints.yaml 참고).
 # WP_HOME·fe_1 이 있는 방과 복도를 오갈 때마다 통로 가운데를 지나게 넣었다.
@@ -17,8 +19,8 @@ trajectories:
 
   full_patrol:
     description: "전체 순찰 - 소화기 12곳. 동쪽 라인 상행 후 서쪽 라인 하행"
-    sequence: [PASS_1_OUT, PASS_2_OUT, fe_2, PASS_2_IN, PASS_1_IN, fe_1, PASS_1_OUT, PASS_2_OUT,
-               fe_3, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7, fe_4, PASS_2_IN, PASS_1_IN]
+    sequence: [fe_1, PASS_1_OUT, PASS_2_OUT, fe_2, fe_3, fe_6, fe_5, fe_12, fe_13, fe_14,
+               fe_9, fe_8, fe_7, fe_4, PASS_2_IN, PASS_1_IN]
 
   test_fe5_fe12:
     description: "미검출 반복 지점 재시험 (09-17 순찰에서 fe_5 1/2, fe_12 0/2 검출)"
@@ -26,8 +28,7 @@ trajectories:
 
   zone_lower:
     description: "하부 구역 소화기 (y < 12)"
-    sequence: [PASS_1_OUT, PASS_2_OUT, fe_2, PASS_2_IN, PASS_1_IN, fe_1, PASS_1_OUT, PASS_2_OUT,
-               fe_3, fe_4, PASS_2_IN, PASS_1_IN]
+    sequence: [fe_1, PASS_1_OUT, PASS_2_OUT, fe_2, fe_3, fe_4, PASS_2_IN, PASS_1_IN]
 
   zone_upper:
     description: "상부 구역 소화기 (y > 15)"
