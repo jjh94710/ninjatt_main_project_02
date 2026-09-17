@@ -13,6 +13,10 @@ trajectories:
     description: "전체 순찰 - 소화기 12곳. 동쪽 라인 상행 후 서쪽 라인 하행"
     sequence: [fe_2, fe_1, fe_3, fe_6, fe_5, fe_12, fe_13, fe_14, fe_9, fe_8, fe_7, fe_4]
 
+  test_fe5_fe12:
+    description: "미검출 반복 지점 재시험 (09-17 순찰에서 fe_5 1/2, fe_12 0/2 검출)"
+    sequence: [fe_5, fe_12]
+
   zone_lower:
     description: "하부 구역 소화기 (y < 12)"
     sequence: [fe_2, fe_1, fe_3, fe_4]
