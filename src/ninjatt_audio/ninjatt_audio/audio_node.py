@@ -79,7 +79,9 @@ class AudioNode(Node):
         try:
             wav = os.path.join(self._sounds_dir, key + '.wav') if self._sounds_dir else ''
             if wav and os.path.exists(wav) and self._has_aplay:
-                subprocess.run(['aplay', '-q', wav], timeout=15, check=False)
+                # TTS 와 같은 장치로 낸다. 기본 장치는 LIMO 스피커가 아닐 수 있다.
+                subprocess.run(['aplay', '-D', 'plughw:1,3', '-q', wav],
+                               timeout=15, check=False)
                 return
 
             # if self._tts and self._has_espeak:
