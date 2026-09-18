@@ -82,7 +82,7 @@ NinjaTT - 시설안전 순찰 로봇 (WEGO LIMO PRO / ROS 2 Humble)
 | **스피커** | 순찰/점검 음성 안내 및 경고음 출력 | `ninjatt_audio` |
 <br />
 
-![WegoLimo 로봇 외관](wegolimo_collage2.png) <br />
+![WegoLimo 로봇 외관](./doc/visual/wegolimo_collage2.png) <br />
 > ***Wego Limo 모바일 로봇:*** <br />
   *디폴트 세팅에서 WitMotion IMU 센서가 별도 추가되었다.*
 
