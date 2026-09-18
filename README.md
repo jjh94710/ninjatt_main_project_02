@@ -374,7 +374,7 @@ journalctl -u ninjatt-patrol -f
 ---
 # 13. 지도
 
-![main service map](map_service_main.gif)
+![main service map](./doc/visual/map_service_main.gif)
 > 전체 층 도면과 서비스 주행 맵(`ninjatt_service`)
 
 | 파일 | 용도 | 수정 |
@@ -419,7 +419,7 @@ ros2 run ninjatt_mission waypoint_recorder
 기록된 파일은 `src/ninjatt_navigation/config/waypoints.yaml` 로 옮겨 사용한다(손으로 직접 고치지 않음).
 
 ## 14-2. 등록 현황
-![Waypoint 등록 위치](map_waypoints.png)
+![Waypoint 등록 위치](./doc/visual/map_waypoints.png)
 
 | 구분 | 이름 | 비고 |
 |---|---|---|
@@ -453,11 +453,11 @@ localization 이 불안정할 때 기록을 1회 거부하고 경고한다(기�
 
 ---
 # 16. YOLO 모델
-![YOLO FireExtinguisher Detection](yolo_patrol_fe1.gif)
+![YOLO FireExtinguisher Detection](./doc/visual/yolo_patrol_fe1.gif)
 > *YOLO11v 활용 소화기 및 관련 부품 객체 인식 장면*
 
 ## 16-1. 클래스 (순서 고정)
-![YOLO 소화기 장비 클래스 분류](yolo_fireExtinguisher2.png)
+![YOLO 소화기 장비 클래스 분류](./doc/visual/yolo_fireExtinguisher2.png)
 ```
 0: fire_extinguisher     빨간 원통 소화기
 1: extinguisher_stand    바닥의 빨간 받침대
@@ -506,7 +506,7 @@ yolo export model=ninjatt_yolo11n.pt format=engine half=True imgsz=640 device=0
 
 ---
 # 17. TensorFlow 모델 (시설물 적치물 분류)
-![Elevator Obstacle Detection](tensorflow_obstacleDetection1.gif)
+![Elevator Obstacle Detection](./doc/visual/tensorflow_obstacleDetection1.gif)
 > *순찰 주행 중 엘리베이터 전면 장애물 검출 장면. 층 내 전체 승객용/화물용 엘리베이터, 비상탈출구 등 총 7여 곳에서 작용한다.*
 
 `ELV_*`/`STAIR_*` 시설물 waypoint 도착 시 쓰는 이미지 분류 노드(`elevator_exit_detector`,
@@ -561,7 +561,7 @@ docker run --rm -it --gpus all --name tensorflow-sm120 --shm-size=4g -p 8888:888
 기반, 포트 8889)를 쓴다 — [16. YOLO 모델](#16-yolo-모델) 참고. 두 이미지는 서로 독립적이다.)
 
 ## 17-3. 학습 실행
-![TensorFlow 이미지 분류 및 딥러닝 학습](tensorflow_dl_training.gif)
+![TensorFlow 이미지 분류 및 딥러닝 학습](./visual/doc/tensorflow_dl_training.gif)
 > *TensorFlow 학습 장면. 마지막 7번 섹션을 통해 반복적 학습(Epoch) 거듭하여 오차 범위를 줄이고, 그 가중치가 경신되면 기록으로 저장한다.*
 
 컨테이너 안에서 Jupyter로 노트북을 열어 학습한다(데이터셋은 `/workspace/dataset/dl_images`).
