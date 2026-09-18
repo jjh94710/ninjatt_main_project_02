@@ -559,7 +559,7 @@ docker run --rm -it --gpus all --name tensorflow-sm120 --shm-size=4g -p 8888:888
 기반, 포트 8889)를 쓴다 — [16. YOLO 모델](#16-yolo-모델) 참고. 두 이미지는 서로 독립적이다.)
 
 ## 17-3. 학습 실행
-![TensorFlow 이미지 분류 및 딥러닝 학습](./visual/doc/tensorflow_dl_training.gif)
+![TensorFlow 이미지 분류 및 딥러닝 학습](./doc/visual/tensorflow_dl_training.gif)
 > *TensorFlow 학습 장면. 마지막 7번 섹션을 통해 반복적 학습(Epoch) 거듭하여 오차 범위를 줄이고, 그 가중치가 경신되면 기록으로 저장한다.*
 
 컨테이너 안에서 Jupyter로 노트북을 열어 학습한다(데이터셋은 `/workspace/dataset/dl_images`).
