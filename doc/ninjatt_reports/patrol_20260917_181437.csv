@@ -1,0 +1,9 @@
+﻿point_id,point_name,status,offset_m,tolerance_m,confidence,detect_count,frame_count,measured_x,measured_y,expected_x,expected_y,loc_cov_xy,loc_cov_yaw,loc_gated,image_path,note
+fe_6,6번 소화기,OK,0.05,0.3,0.942,41,41,-7.298,17.619,-7.33,17.658,0.0,0.0,False,,정상 (기준 대비 0.05 m / 허용 0.30 m)
+fe_5,5번 소화기,MISSING,0.0,0.3,0.0,0,39,0.0,0.0,-6.749,18.692,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_5_20260917_180048.jpg,소화기 미검출 (검출률 0%)
+fe_12,12번 소화기,MISSING,0.0,0.3,0.0,0,42,0.0,0.0,-6.042,34.562,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_12_20260917_180221.jpg,소화기 미검출 (검출률 0%)
+fe_13,13번 소화기,OK,0.063,0.3,0.909,39,39,-3.264,41.925,-3.274,41.862,0.0,0.0,False,,정상 (기준 대비 0.06 m / 허용 0.30 m)
+fe_14,14번 소화기,MISSING,0.0,0.3,0.0,0,39,0.0,0.0,-3.884,56.776,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_14_20260917_180423.jpg,소화기 미검출 (검출률 0%)
+fe_9,9번 소화기,MISSING,0.0,0.3,0.0,0,42,0.0,0.0,-15.32,57.32,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_9_20260917_180850.jpg,소화기 미검출 (검출률 0%)
+fe_8,8번 소화기 (2대 나란히 설치),OK,0.058,0.3,0.918,41,41,-16.666,35.264,-16.614,35.239,0.0,0.0,False,,정상 (기준 대비 0.06 m / 허용 0.30 m)
+fe_7,7번 소화기,OK,0.066,0.3,0.907,39,39,0.0,0.0,-17.69,19.128,0.0,0.0,False,,"정상 [표지판 기준] 수평 0.14 m / 기준 0.20 m (차이 0.07 m, 허용 0.30 m)"

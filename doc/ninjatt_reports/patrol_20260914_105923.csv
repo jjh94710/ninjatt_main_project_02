@@ -1,0 +1,4 @@
+﻿point_id,point_name,status,offset_m,tolerance_m,confidence,detect_count,frame_count,measured_x,measured_y,expected_x,expected_y,loc_cov_xy,loc_cov_yaw,loc_gated,image_path,note
+fe_2,2번 소화기,OK,0.037,0.3,0.917,8,8,-5.975,-9.786,-5.973,-9.749,0.0,0.0,False,,정상 (기준 대비 0.04 m / 허용 0.30 m)
+fe_1,1번 소화기,SKIPPED,0.0,0.0,0.0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,False,,Nav2 도달 실패로 점검하지 못함
+fe_3,3번 소화기,SKIPPED,0.0,0.0,0.0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,False,,Nav2 도달 실패로 점검하지 못함

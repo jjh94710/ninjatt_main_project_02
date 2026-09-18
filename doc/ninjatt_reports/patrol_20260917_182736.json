@@ -1,0 +1,50 @@
+{
+  "trajectory": "test_fe5_fe12",
+  "started_at": "2026-09-17 18:20:43",
+  "finished_at": "2026-09-17 18:27:36",
+  "duration_s": 412.46,
+  "total": 2,
+  "ok": 0,
+  "abnormal": 2,
+  "skipped": 0,
+  "results": [
+    {
+      "point_id": "fe_5",
+      "point_name": "5번 소화기",
+      "status": "DISPLACED",
+      "offset_m": 0.335,
+      "tolerance_m": 0.3,
+      "confidence": 0.932,
+      "detect_count": 39,
+      "frame_count": 39,
+      "measured_x": -6.671,
+      "measured_y": 19.018,
+      "expected_x": -6.749,
+      "expected_y": 18.692,
+      "loc_cov_xy": 0.0,
+      "loc_cov_yaw": 0.0,
+      "loc_gated": false,
+      "image_path": "/home/wego/ninjatt_reports/images/fe_5_20260917_182245.jpg",
+      "note": "위치 이탈 0.33 m (허용 0.30 m)"
+    },
+    {
+      "point_id": "fe_12",
+      "point_name": "12번 소화기",
+      "status": "DISPLACED",
+      "offset_m": 0.54,
+      "tolerance_m": 0.3,
+      "confidence": 0.541,
+      "detect_count": 30,
+      "frame_count": 41,
+      "measured_x": -5.512,
+      "measured_y": 34.665,
+      "expected_x": -6.042,
+      "expected_y": 34.562,
+      "loc_cov_xy": 0.0,
+      "loc_cov_yaw": 0.0,
+      "loc_gated": false,
+      "image_path": "/home/wego/ninjatt_reports/images/fe_12_20260917_182422.jpg",
+      "note": "위치 이탈 0.54 m (허용 0.30 m)"
+    }
+  ]
+}

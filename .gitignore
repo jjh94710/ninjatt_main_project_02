@@ -29,7 +29,6 @@ Log/
 # 데이터셋 원본 / 시험 산출물
 ninjatt_dataset/
 src/ninjatt_vision/dataset/
-ninjatt_reports/
 
 # Python generated files
 **/__pycache__/

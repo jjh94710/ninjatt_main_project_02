@@ -1,0 +1,5 @@
+﻿point_id,point_name,status,offset_m,tolerance_m,confidence,detect_count,frame_count,measured_x,measured_y,expected_x,expected_y,loc_cov_xy,loc_cov_yaw,loc_gated,image_path,note
+fe_2,2번 소화기,OK,0.025,0.3,0.926,25,25,-5.95,-9.758,-5.973,-9.749,0.0,0.0,False,,정상 (기준 대비 0.02 m / 허용 0.30 m)
+fe_1,1번 소화기,OK,0.11,0.3,0.895,25,25,-5.283,-1.472,-5.358,-1.552,0.0,0.0,False,,정상 (기준 대비 0.11 m / 허용 0.30 m)
+fe_3,3번 소화기,OK,0.038,0.3,0.928,27,27,-5.08,9.787,-5.046,9.803,0.0,0.0,False,,정상 (기준 대비 0.04 m / 허용 0.30 m)
+fe_4,4번 소화기 (서쪽 복도),OK,0.043,0.3,0.889,29,29,-13.759,5.679,-13.716,5.679,0.0,0.0,False,,정상 (기준 대비 0.04 m / 허용 0.30 m)

@@ -1,0 +1,3 @@
+﻿point_id,point_name,status,offset_m,tolerance_m,confidence,detect_count,frame_count,measured_x,measured_y,expected_x,expected_y,loc_cov_xy,loc_cov_yaw,loc_gated,image_path,note
+fe_5,5번 소화기,DISPLACED,0.335,0.3,0.932,39,39,-6.671,19.018,-6.749,18.692,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_5_20260917_182245.jpg,위치 이탈 0.33 m (허용 0.30 m)
+fe_12,12번 소화기,DISPLACED,0.54,0.3,0.541,30,41,-5.512,34.665,-6.042,34.562,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_12_20260917_182422.jpg,위치 이탈 0.54 m (허용 0.30 m)

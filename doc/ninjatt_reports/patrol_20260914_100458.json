@@ -1,0 +1,50 @@
+{
+  "trajectory": "zone_lower_cancelled",
+  "started_at": "2026-09-14 10:00:10",
+  "finished_at": "2026-09-14 10:04:58",
+  "duration_s": 288.29,
+  "total": 2,
+  "ok": 1,
+  "abnormal": 0,
+  "skipped": 1,
+  "results": [
+    {
+      "point_id": "fe_2",
+      "point_name": "2번 소화기",
+      "status": "OK",
+      "offset_m": 0.088,
+      "tolerance_m": 0.3,
+      "confidence": 0.944,
+      "detect_count": 35,
+      "frame_count": 35,
+      "measured_x": -5.946,
+      "measured_y": -9.833,
+      "expected_x": -5.973,
+      "expected_y": -9.749,
+      "loc_cov_xy": 0.0,
+      "loc_cov_yaw": 0.0,
+      "loc_gated": false,
+      "image_path": "",
+      "note": "정상 (기준 대비 0.09 m / 허용 0.30 m)"
+    },
+    {
+      "point_id": "fe_1",
+      "point_name": "1번 소화기",
+      "status": "SKIPPED",
+      "offset_m": 0.0,
+      "tolerance_m": 0.0,
+      "confidence": 0.0,
+      "detect_count": 0,
+      "frame_count": 0,
+      "measured_x": 0.0,
+      "measured_y": 0.0,
+      "expected_x": 0.0,
+      "expected_y": 0.0,
+      "loc_cov_xy": 0.0,
+      "loc_cov_yaw": 0.0,
+      "loc_gated": false,
+      "image_path": "",
+      "note": "Nav2 도달 실패로 점검하지 못함"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "trajectory": "test_tour_cancelled",
+  "started_at": "2026-09-17 12:07:01",
+  "finished_at": "2026-09-17 12:07:25",
+  "duration_s": 23.05,
+  "total": 0,
+  "ok": 0,
+  "abnormal": 0,
+  "skipped": 0,
+  "results": []
+}

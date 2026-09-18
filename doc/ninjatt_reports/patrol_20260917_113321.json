@@ -1,0 +1,11 @@
+{
+  "trajectory": "full_patrol_cancelled",
+  "started_at": "2026-09-17 11:31:00",
+  "finished_at": "2026-09-17 11:33:21",
+  "duration_s": 141.21,
+  "total": 0,
+  "ok": 0,
+  "abnormal": 0,
+  "skipped": 0,
+  "results": []
+}

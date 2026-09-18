@@ -1,0 +1,5 @@
+﻿point_id,point_name,status,offset_m,tolerance_m,confidence,detect_count,frame_count,measured_x,measured_y,expected_x,expected_y,loc_cov_xy,loc_cov_yaw,loc_gated,image_path,note
+fe_2,2번 소화기,DISPLACED,0.304,0.3,0.944,27,27,-5.973,-10.053,-5.973,-9.749,0.0,0.0,False,/home/wego/ninjatt_reports/images/fe_2_20260914_153109.jpg,위치 이탈 0.30 m (허용 0.30 m)
+fe_1,1번 소화기,OK,0.047,0.3,0.888,26,26,-5.339,-1.509,-5.358,-1.552,0.0,0.0,False,,정상 (기준 대비 0.05 m / 허용 0.30 m)
+fe_3,3번 소화기,OK,0.05,0.3,0.928,20,20,-5.037,9.853,-5.046,9.803,0.0,0.0,False,,정상 (기준 대비 0.05 m / 허용 0.30 m)
+fe_4,4번 소화기 (서쪽 복도),OK,0.025,0.3,0.863,21,21,-13.728,5.657,-13.716,5.679,0.0,0.0,False,,정상 (기준 대비 0.03 m / 허용 0.30 m)
