@@ -7,7 +7,10 @@ waypoints:
   - {name: "fe_1", x: -4.2674, y: -1.5431, yaw: 3.0817, description: ""}
   - {name: "fe_3", x: -6.0938, y: 9.8960, yaw: -0.0825, description: ""}
   - {name: "fe_4", x: -12.6452, y: 5.4850, yaw: 3.0524, description: ""}
-  - {name: "fe_5", x: -5.7191, y: 18.8789, yaw: 3.0883, description: ""}
+  # fe_5 는 2026-09-18 계산값으로 교체. 소화기를 옮기지 않았는데 MISSING 이 났다
+  # (표지판·거치대는 검출, 소화기만 0/37 프레임). 0.98 m 로 너무 가까워 소화기가 화면에서
+  # 빠진 것으로 보고, fe_7·fe_12 와 같은 조건(기준 좌표 정면 1.30 m, 벽에 수직)으로 맞췄다.
+  - {name: "fe_5", x: -5.393, y: 18.831, yaw: 3.1416, description: ""}
   - {name: "fe_6", x: -7.4169, y: 16.6011, yaw: 1.5691, description: ""}
   # fe_7 / fe_12 는 2026-09-17 재기록. 09-17 full_patrol 에서 둘 다 빈 곳을 찍어 MISSING 오탐이 났다.
   - {name: "fe_7", x: -16.391, y: 19.002, yaw: 3.097, description: ""}
