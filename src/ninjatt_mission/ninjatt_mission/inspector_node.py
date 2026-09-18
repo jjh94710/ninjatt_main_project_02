@@ -5,6 +5,10 @@
       3) vision 추론 OFF     4) inspection_judge 로 판정
       5) 이상이면 근거 사진 저장 + ExtinguisherStatus 발행
 
+점검이 끝나면 vision 을 다시 끈다. 시연에서 rqt_image_view 로 검출 화면을 계속 보여 주려면
+켜 둔 채로 두는 편이 낫다. 그때는 keep_vision_on 을 켠다 (기본 false, 실행 중 바꿀 수 있다).
+  ros2 param set /inspector keep_vision_on true
+
 Mission Manager 와 분리한 이유:
   판정만 따로 시험할 수 있다. (T-009 / T-010 시험 시 로봇을 세워두고 이 액션만 반복 호출)
     ros2 action send_goal /inspect_point ninjatt_interfaces/action/InspectPoint \
@@ -75,6 +79,10 @@ class InspectorNode(Node):
         self.declare_parameter('class_stand', 'extinguisher_stand')
         self.declare_parameter('class_sign', 'extinguisher_sign')
         self.declare_parameter('class_obstacle', 'obstacle_box')
+
+        # 점검이 끝나도 vision 을 끄지 않는다. 시연에서 검출 화면을 계속 보여 줄 때 쓴다.
+        # 켜 둔 채로 두면 주행 내내 추론이 돌아 젯슨 부하가 늘므로 기본은 false.
+        self.declare_parameter('keep_vision_on', False)
 
         # localization 게이트 (긴 직선 복도에서 AMCL 이 축 방향으로 미끄러지는 것 방어)
         self.declare_parameter('localization_gate', True)
@@ -272,7 +280,9 @@ class InspectorNode(Node):
             cov_xy = self._cov_xy
             cov_yaw = self._cov_yaw
             amcl_seen = self._amcl_seen
-        self._set_vision(False)
+        # 실행 중에 ros2 param set 으로 바꿀 수 있도록 호출 시점에 읽는다
+        if not bool(self.get_parameter('keep_vision_on').value):
+            self._set_vision(False)
 
         if canceled:
             goal_handle.canceled()

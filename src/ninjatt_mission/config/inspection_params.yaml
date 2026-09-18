@@ -5,6 +5,10 @@ inspector:
     vision_enable_service: "/ninjatt/vision/enable"
     default_observe_duration_s: 3.0
     warmup_s: 0.5               # 추론 ON 직후 첫 프레임 지연 흡수
+    # true 면 점검이 끝나도 vision 추론을 끄지 않는다 (시연에서 검출 화면을 계속 보여 줄 때).
+    # 주행 내내 추론이 돌아 젯슨 부하가 늘어난다. 실행 중 바꿀 수 있다:
+    #   ros2 param set /inspector keep_vision_on true
+    keep_vision_on: false
 
     # --- 판정 임계값 (T-010 반복시험 결과로 조정할 것) ---
     tolerance_m: 0.30           # 이 거리 이내면 OK
