@@ -396,8 +396,6 @@ journalctl -u ninjatt-patrol -f
 ros2 run nav2_map_server map_saver_cli -f ninjatt_raw
 ```
 
-남은 작업: 동쪽 윙 끝부분 경계선 정리, 강의실 앞 가벽 검토.
-
 ---
 # 14. Waypoint 설명
 
@@ -649,16 +647,14 @@ cp $(ros2 pkg prefix nav2_bringup)/share/nav2_bringup/params/nav2_params.yaml \
 
 ---
 # 19. 시험 결과
+![순찰 보고서](./doc/visual/patrol_report.png)
+> *순찰 완주 후 자동 생성된 시설물 점검 리포트(소화기 서비스 한정)*
 
 ## 19-1. 테스트 완료 항목
-- 패키지 골격 / 인터페이스 정의
-- 지도 SLAM + GIMP 편집 (`ninjatt_raw` / `ninjatt_service` 구분 관리)
-- 벤더 패키지를 의존성으로 사용하는 구조로 이관 (벤더 파일 무수정)
 - YOLO 데이터셋 173장 라벨링(3클래스) 및 학습, TensorRT 변환
 - 실기 검출 확인 (소화기 0.90 / 받침대 0.89 confidence)
 - 표지판 기준 상대측정 판정 로직 구현 (AMCL 오차 우회) — 단위시험 `test_relative_is_immune_to_robot_pose` 로 검증
-- waypoint 17개 기록 (소화기 12 + 비상계단/엘리베이터 4 + `WP_HOME`)
-- 기준값 티칭 **소화기 12곳 전체 완료** (`fe_1`~`fe_9`, `fe_12`~`fe_14`, 2026-09-10~16, 절대좌표 stddev 0.05 m 이하 확인)
+- 기준값 티칭 **소화기 12곳 전체 완료**
   - `fe_5`/`fe_6`/`fe_7`/`fe_8`/`fe_12` 5곳에서 표지판 기준 **상대측정값**을 채택 (짝지어진 프레임 10개 이상 + stddev 0.05 m 이하 기준 충족)
   - `fe_1`, `fe_13`은 표지판이 물리적으로 없는 지점이라 절대좌표로만 판정, `fe_2`/`fe_3`/`fe_4`는 표지판은 있으나 짝지어진 프레임 부족/산포 초과로 기각되어 역시 절대좌표만 사용
   - `fe_8`은 소화기 2대가 나란히 설치된 지점이라 절대좌표는 두 대의 중앙값으로 채택(한계: 1대만 없어지면 OK로 남을 수 있음)
@@ -678,9 +674,7 @@ python3 -m pytest src/ninjatt_mission/test src/ninjatt_vision/test -v
 ```
 
 ## 19-2. 진행 중 / 예정 항목
-- 실기 반복시험 항목이 아직 마무리되지 않았다 — 자세한 시험 절차/합격
-기준은 팀 시험계획서(SRS·통합설계서) 참고. 아래 [20. 알려진 문제](#20-알려진-문제) 의 미완료 항목이
-모두 해소되어야 전체 항목 재현시험이 가능하다.
+- 적치물 분류 실기 반복시험 항목이 아직 마무리되지 않았다 - 분류/판단 기능 작동은 확인, 그러나 반복 테스트를 통한 신뢰도 기준 미달
 
 ---
 # 20. 알려진 문제
@@ -695,9 +689,6 @@ python3 -m pytest src/ninjatt_mission/test src/ninjatt_vision/test -v
   재기록 필요 (티칭 자체는 로봇을 소화기 쪽으로 옮겨서 완료한 상태)
 - `facility_points.yaml`(시설물 4곳) 전부 `enabled: false` — 분류 모델(`dl_drive.engine`) 검증 전까지는
   순찰이 지나가기만 한다
-- URD(사용자 요구사항 명세서)는 점검 대상을 일반 엘리베이터/화물용 엘리베이터/비상구 3종류로 구분하지만,
-  현재 구현(`facility_points.yaml`, `kind` 필드)은 비상계단/비상엘리베이터 2종류(`STAIR_*`/`ELV_*`)로만
-  단순화되어 있다 — 화물용 엘리베이터를 별도로 구분하는 로직이 없음. 소스 코드 세분화 작업 필요
 - `bringup.launch.py`가 `vision.launch.py`의 `elevator_exit`, `mission.launch.py`의
   `enable_facility` 인자를 전달하지 않는다 — 즉 `facility_points.yaml`을 전부 `enabled: true`로
   바꿔도, systemd 전원 자동실행 경로에서는 시설물 점검이 켜지지 않는다. 지금은 두 launch 파일을
