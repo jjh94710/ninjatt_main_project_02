@@ -715,7 +715,7 @@ python3 -m pytest src/ninjatt_mission/test src/ninjatt_vision/test -v
 
 ---
 # 22. 시연 영상
-[영상 링크(Zip파일 다운로드)]()
+[영상 링크(Zip파일 다운로드)](https://github.com/unitydt-ros2-class2-2026/ninjatt_main_project_02/releases/tag/demo)
 <!-- (https://github.com/unitydt-ros2-class2-2026/gundam_main_project_01/releases/tag/exhibit_video) -->
 
 ---
