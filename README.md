@@ -1,5 +1,5 @@
 # ninjatt_main_project_02
-This repository is used for Wego Limo robot application and serves as a workspace for team NinjaTT.
+NinjaTT팀의 Wego Limo 로봇 애플리케이션 실행에 사용되는 저장소이다.
 
 ---
 # 목차
