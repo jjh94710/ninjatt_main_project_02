@@ -1,5 +1,6 @@
 # ninjatt_main_project_02
 NinjaTT팀의 Wego Limo 로봇 애플리케이션 실행에 사용되는 저장소이다.
+[GitHub 저장소 이동](https://github.com/unitydt-ros2-class2-2026/ninjatt_main_project_02/tree/main)
 
 ---
 # 목차
