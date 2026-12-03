@@ -1,3 +1,14 @@
+> **포트폴리오용 사본입니다.** 원본은 수업 조직 저장소 `unitydt-ros2-class2-2026/ninjatt_main_project_02`(비공개)이며, 커밋 이력을 그대로 옮겼습니다. 아래 목차 위의 원본 저장소 링크는 비공개라 열리지 않습니다.
+>
+> | 항목 | 내용 |
+> |---|---|
+> | 기간 | 2026.09 (본인 커밋 2026-09-08 ~ 09-18) |
+> | 기여 | 본인 커밋 69 / 전체 108 |
+> | 담당 | 순찰 미션과 점검지점 티칭, 비전 추론 배포, 음성 안내, 기동 스크립트 |
+> | 주요 작업 | 소화기·비상구 점검지점 fe_5~fe_14 좌표 티칭과 순찰 측정 평균으로 보정(빈 곳을 찍어 MISSING 오탐이 나던 지점 재기록) · 방-복도 통로 경유점 추가로 순찰 경로 구성 · 엘리베이터·비상구 분류를 TensorRT engine 으로 실행, Orin Nano OOM 대응으로 컨텍스트 1개만 사용 · 안내 음성 wav 14개와 LIMO 스피커 출력 경로·볼륨 설정 · systemd 기동 시 ultralytics·TensorRT 경로 설정 · launch 인자 범위를 닫아 Nav2 파라미터 오염 수정 |
+>
+> 공동 작성자: akmoon728(37커밋), phono34(2커밋).
+
 # ninjatt_main_project_02
 NinjaTT팀의 Wego Limo 로봇 애플리케이션 실행에 사용되는 저장소이다.
 [GitHub 저장소 이동](https://github.com/unitydt-ros2-class2-2026/ninjatt_main_project_02/tree/main)
